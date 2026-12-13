@@ -1,9 +1,11 @@
 """Инструменты модели: только поступившие источники, лимит вызовов, однократный сбой."""
 
+import time
+
 import pytest
 
 from snab.crm import MockCrm
-from snab.tools import FaultInjector, ModelTools
+from snab.tools import FaultInjector, ModelTools, StepBudget
 from snab.trace import Tracer
 
 STATE = {
@@ -17,13 +19,13 @@ EVENT_OLD = {"id": "e1", "occurred_at": "2026-11-01T10:00:00+03:00", "text": "П
 EVENT_NEW = {"id": "e2", "occurred_at": "2026-11-05T10:00:00+03:00", "text": "По P-1 цена 90 рублей."}
 
 
-def make_tools(injections: list[dict] | None = None) -> ModelTools:
+def make_tools(injections: list[dict] | None = None, budget: StepBudget | None = None) -> ModelTools:
     """Инструменты над CRM из STATE с заданными инъекциями."""
     crm = MockCrm()
     crm.load(STATE)
     faults = FaultInjector(injections or [])
     faults.point = "step1"
-    return ModelTools(crm, faults, Tracer("run", "case", 1))
+    return ModelTools(crm, faults, Tracer("run", "case", 1), budget or StepBudget())
 
 
 @pytest.mark.parametrize(
@@ -104,3 +106,50 @@ def test_model_calls_limited_per_chunk() -> None:
     spent = [tools.spend_model_call().ok for _ in range(tools.budget.max_model_calls + 1)]
 
     assert spent == [True] * tools.budget.max_model_calls + [False]
+
+
+def test_slow_tool_times_out_on_client_side(monkeypatch) -> None:
+    tools = make_tools(budget=StepBudget(tool_timeout_s=0.05))
+    monkeypatch.setattr(tools, "load_purchase", lambda purchase_id: time.sleep(0.3))
+
+    result = tools.read_purchase("P-1")
+
+    assert result.error.code == "timeout"
+
+
+def test_fast_call_after_hung_one_gets_answer(monkeypatch) -> None:
+    tools = make_tools(budget=StepBudget(tool_timeout_s=0.1))
+    load = tools.load_purchase
+    monkeypatch.setattr(tools, "load_purchase", lambda purchase_id: time.sleep(0.5))
+    tools.read_purchase("P-1")
+    monkeypatch.setattr(tools, "load_purchase", load)
+
+    result = tools.read_purchase("P-1")
+
+    assert result.ok
+
+
+def test_closed_tools_refuse_without_writing_trace() -> None:
+    tools = make_tools()
+    tools.close()
+
+    refused = [tools.read_purchase("P-1"), tools.spend_model_call()]
+
+    assert [result.error.code for result in refused] == ["timeout", "timeout"]
+    assert tools.model_calls_left == tools.budget.max_model_calls
+    assert tools.tracer.records == []
+
+
+@pytest.mark.parametrize("closed_first", [False, True])
+def test_chunk_state_commits_only_while_tools_are_open(closed_first: bool) -> None:
+    # Принятое состояние куска раннер уже не закрывает; закрытые инструменты состояние не принимают
+    tools = make_tools()
+    applied = []
+    if closed_first:
+        tools.close()
+
+    committed = tools.run_if_open(lambda: applied.append(True))
+
+    assert (committed, len(applied)) == (not closed_first, 0 if closed_first else 1)
+    assert tools.close_unless_committed() is closed_first
+    assert tools.closed is closed_first

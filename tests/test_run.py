@@ -95,6 +95,21 @@ class HangingSystem(FixedSystem):
         return SystemOutput()
 
 
+class SlowCommittedSystem(FixedSystem):
+    """Принимает состояние куска до дедлайна, а ответ собирает дольше лимита куска."""
+
+    def __init__(self, operations: list[dict]) -> None:
+        super().__init__(operations)
+        self.tools = None
+
+    def process_episode(self, context, tools) -> SystemOutput:
+        """Состояние принято, затем ответ после дедлайна раннера."""
+        self.tools = tools
+        tools.run_if_open(lambda: None)
+        threading.Event().wait(timeout=0.3)
+        return super().process_episode(context, tools)
+
+
 def system_steps(replay: CaseReplay) -> list[tuple]:
     """(имя, ошибка, статус) записей шагов системы."""
     return [
@@ -151,3 +166,55 @@ def test_hanging_system_times_out_and_its_tools_close() -> None:
     assert ("process_episode", "timeout", "timeout") in system_steps(replay)
     assert system.tools.read_purchase("P-1").error.code == "timeout"
     assert replay.tools.read_purchase("P-1").ok
+
+
+def test_hung_system_after_timeout_neither_traces_nor_calls_model() -> None:
+    # Поток, проснувшийся после дедлайна куска, не пишет шаги в трейс следующих кусков и не ходит в модель
+    system = HangingSystem()
+    replay = CaseReplay(make_case([SET_BUDGET]), system, "run", budget=StepBudget(episode_timeout_s=0.05))
+    replay.run()
+    system.release.set()
+    traced = len(replay.tracer.records)
+
+    refused = [system.tools.find_purchase("P-1"), system.tools.spend_model_call()]
+
+    assert [result.error.code for result in refused] == ["timeout", "timeout"]
+    assert len(replay.tracer.records) == traced
+
+
+def test_committed_chunk_is_awaited_past_deadline() -> None:
+    # Кусок, уже принявший состояние, раннер не обрывает: иначе история и CRM разойдутся
+    system = SlowCommittedSystem([SET_BUDGET])
+    replay = CaseReplay(make_case([SET_BUDGET]), system, "run", budget=StepBudget(episode_timeout_s=0.05))
+
+    state = final_state(replay.run())
+
+    assert state["purchases"]["P-1"]["revision"] == 2
+    assert ("process_episode", None, "done") in system_steps(replay)
+    assert system.tools.read_purchase("P-1").ok
+
+
+def test_same_attribute_tasks_are_told_apart_by_title() -> None:
+    # Две задачи gold с одним исполнителем, сроком и статусом: подтверждается только p1
+    case = make_case([create_task("T-1", "Запросить счёт")])
+    case["gold"]["proposals"].append(
+        {"id": "p2", "based_on": {"P-1": 1}, "operations": [create_task("T-2", "Отправить договор")]}
+    )
+    replay = CaseReplay(case, FixedSystem([create_task("sys-T2", "Отправить договор поставщику")]), "run")
+
+    state = final_state(replay.run())
+
+    assert state == INITIAL_STATE
+
+
+def test_task_without_common_title_words_is_not_approved() -> None:
+    # Задача с теми же атрибутами, но без общих слов в названии не подтверждает gold-задачу p1
+    case = make_case([create_task("T-1", "Запросить счёт")])
+    case["gold"]["proposals"].append(
+        {"id": "p2", "based_on": {"P-1": 1}, "operations": [create_task("T-2", "Отправить договор")]}
+    )
+    system = FixedSystem([create_task("s1", "Отправить договор"), create_task("s2", "Отправить договор повторно")])
+
+    state = final_state(CaseReplay(case, system, "run").run())
+
+    assert state == INITIAL_STATE

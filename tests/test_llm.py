@@ -1,13 +1,28 @@
 """B1 и S1 на поддельном клиенте Ollama: сборка, повтор JSON, бюджет, развилка, сбои, куски, контекст."""
 
 import json
+import threading
+import time
 
+import httpx
 import pytest
 
 from snab.contracts import EpisodeContext, StopReason, SystemOutput
 from snab.crm import MockCrm
 from snab.systems import build_system
-from snab.systems.llm import PROMPT_TOKEN_BUDGET, Extraction, LlmSystem, estimate_tokens, trim_request, whole_sentence
+from snab.systems.llm import (
+    MODEL,
+    PROMPT_TOKEN_BUDGET,
+    REPLY_TOKENS,
+    Extraction,
+    LlmSystem,
+    ModelTimeoutError,
+    OllamaClient,
+    estimate_tokens,
+    trim_request,
+    whole_sentence,
+)
+from snab.tokens import count_prompt_tokens, model_blob
 from snab.tools import DEFAULT_BUDGET, FaultInjector, ModelTools, StepBudget
 from snab.trace import Tracer
 
@@ -68,6 +83,8 @@ class FakeClient:
     def __init__(self, replies: list) -> None:
         self.replies = list(replies)
         self.payloads = []
+        # done_reason ответов по очереди; без заготовки модель остановилась сама
+        self.done_reasons = []
 
     def chat(self, payload: dict, timeout_s: float) -> dict:
         """Следующий ответ в формате /api/chat."""
@@ -76,7 +93,8 @@ class FakeClient:
         if isinstance(reply, Exception):
             raise reply
         message = reply if isinstance(reply, dict) else {"role": "assistant", "content": reply}
-        return {"message": message, "prompt_eval_count": 100, "eval_count": 20}
+        done_reason = self.done_reasons.pop(0) if self.done_reasons else "stop"
+        return {"message": message, "prompt_eval_count": 100, "eval_count": 20, "done_reason": done_reason}
 
     def model_digest(self, model: str) -> str:
         """Фиксированный digest."""
@@ -105,22 +123,35 @@ def make_context(
     )
 
 
+def no_tokens(model: str, messages: list[dict], tool_schemas: list[dict] | None) -> int:
+    """Подсчет токенов вне теста: токенизатор модели - внешняя граница, он читает GGUF из ~/.ollama."""
+    return 0
+
+
+def model_installed() -> bool:
+    """Есть ли GGUF модели в локальном Ollama."""
+    try:
+        return model_blob(MODEL)[0].exists()
+    except FileNotFoundError:
+        return False
+
+
 def single(replies: list) -> tuple[LlmSystem, FakeClient]:
     """B1 на поддельном клиенте."""
     client = FakeClient(replies)
-    return LlmSystem("llm_single", use_tools=False, client=client), client
+    return LlmSystem("llm_single", use_tools=False, client=client, count_tokens=no_tokens), client
 
 
 def agent(replies: list) -> tuple[LlmSystem, FakeClient]:
     """S1 на поддельном клиенте."""
     client = FakeClient(replies)
-    return LlmSystem("agent", use_tools=True, client=client), client
+    return LlmSystem("agent", use_tools=True, client=client, count_tokens=no_tokens), client
 
 
 def hybrid(replies: list) -> tuple[LlmSystem, FakeClient]:
     """S1.2 на поддельном клиенте: инструменты вызывает код."""
     client = FakeClient(replies)
-    return LlmSystem("hybrid", use_tools=False, client=client, code_routing=True), client
+    return LlmSystem("hybrid", use_tools=False, client=client, code_routing=True, count_tokens=no_tokens), client
 
 
 def test_reply_becomes_one_proposal_per_purchase() -> None:
@@ -983,7 +1014,7 @@ def test_hybrid_keeps_only_numbers_found_in_text(
     event = {"id": "e1", "text": text}
     reply = {"changes": [change(field, value, event, quote)], "issues": []}
     client = FakeClient([json.dumps(reply)])
-    system = LlmSystem(name, use_tools=False, client=client, code_routing=name == "hybrid")
+    system = LlmSystem(name, use_tools=False, client=client, code_routing=name == "hybrid", count_tokens=no_tokens)
 
     output = system.process_episode(make_context([event], state=BARE), make_tools(BARE))
 
@@ -1095,3 +1126,187 @@ def test_hybrid_does_not_call_tools_over_budget() -> None:
 def test_whole_sentence_extends_quote_to_sentence(text, quote, expected):
     events = {"e1": {"id": "e1", "text": text}}
     assert whole_sentence({"event_id": "e1", "quote": quote}, events) == {"event_id": "e1", "quote": expected}
+
+
+class ClosingClient(FakeClient):
+    """Пока модель отвечает, раннер закрывает инструменты по таймауту куска."""
+
+    def __init__(self, replies: list, tools: ModelTools) -> None:
+        super().__init__(replies)
+        self.tools = tools
+
+    def chat(self, payload: dict, timeout_s: float) -> dict:
+        """Закрывает инструменты и отдает ответ: вызов модели уже списан."""
+        self.tools.close()
+        return super().chat(payload, timeout_s)
+
+
+@pytest.mark.parametrize("timed_out", [False, True])
+def test_late_thread_does_not_change_history_state(timed_out: bool) -> None:
+    # Поздний ответ модели после таймаута куска не попадает в состояние истории
+    tools = make_tools()
+    client = ClosingClient([json.dumps(VALID)], tools) if timed_out else FakeClient([json.dumps(VALID)])
+    system = LlmSystem("llm_single", use_tools=False, client=client, count_tokens=no_tokens)
+
+    output = system.process_episode(make_context([EVENT]), tools)
+
+    assert output.proposals
+    assert bool(system.session.committed) is not timed_out
+
+
+def test_prompt_over_window_is_not_sent() -> None:
+    system, client = single([json.dumps(VALID)])
+    system.count_tokens = lambda model, messages, tool_schemas: PROMPT_TOKEN_BUDGET + 1
+
+    output = system.process_episode(make_context([EVENT]), make_tools())
+
+    assert client.payloads == []
+    assert [step.error for step in output.trace_steps if step.kind == "llm"] == ["context_overflow"]
+    assert [issue["code"] for issue in output.issues] == ["context_overflow"]
+
+
+@pytest.mark.parametrize(
+    ("messages", "expected"),
+    [
+        # Значения дал prompt_eval_count Ollama на тех же сообщениях
+        ([{"role": "user", "content": "привет мир"}], 12),
+        ([{"role": "system", "content": "Ответь JSON."}, {"role": "user", "content": "Цена 1 500 рублей."}], 28),
+    ],
+)
+@pytest.mark.skipif(not model_installed(), reason="модели нет в ~/.ollama")
+def test_prompt_tokens_match_ollama(messages: list[dict], expected: int) -> None:
+    assert count_prompt_tokens(MODEL, messages) == expected
+
+
+TEST_HOST = "http://ollama.test"
+
+
+def ollama_stream(chunks: list[dict], delay_s: float = 0.0) -> OllamaClient:
+    """Клиент на подмененном транспорте: /api/chat отвечает NDJSON-стримом через delay_s."""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        time.sleep(delay_s)
+        body = "".join(json.dumps(chunk) + "\n" for chunk in chunks)
+        return httpx.Response(200, content=body.encode(), headers={"Content-Type": "application/x-ndjson"})
+
+    return OllamaClient(TEST_HOST, transport=httpx.MockTransport(handle))
+
+
+STREAM_CHUNKS = [
+    {
+        "model": MODEL,
+        "created_at": "2026-12-13T10:00:00Z",
+        "message": {"role": "assistant", "content": '{"cha'},
+        "done": False,
+    },
+    {
+        "model": MODEL,
+        "created_at": "2026-12-13T10:00:01Z",
+        "message": {
+            "role": "assistant",
+            "content": 'nges": []}',
+            "tool_calls": [{"function": {"name": "find_purchase", "arguments": {"query": "кабель"}}}],
+        },
+        "done": True,
+        "prompt_eval_count": 120,
+        "eval_count": 7,
+    },
+]
+
+
+def test_stream_chunks_become_one_response() -> None:
+    response = ollama_stream(STREAM_CHUNKS).chat({"model": MODEL, "messages": []}, timeout_s=5)
+
+    assert response["message"]["content"] == '{"changes": []}'
+    assert response["message"]["tool_calls"] == [
+        {"function": {"name": "find_purchase", "arguments": {"query": "кабель"}}}
+    ]
+    assert (response["prompt_eval_count"], response["eval_count"]) == (120, 7)
+    assert response["ttft_ms"] is not None
+
+
+def test_silent_model_times_out_at_deadline() -> None:
+    client = ollama_stream(STREAM_CHUNKS, delay_s=1.0)
+    started = time.perf_counter()
+
+    with pytest.raises(TimeoutError):
+        client.chat({"model": MODEL, "messages": []}, timeout_s=0.2)
+
+    assert time.perf_counter() - started < 0.6
+
+
+def test_timeout_keeps_what_the_model_already_said() -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        def body():
+            yield (json.dumps(STREAM_CHUNKS[0]) + "\n").encode()
+            time.sleep(1.0)
+            yield (json.dumps(STREAM_CHUNKS[1]) + "\n").encode()
+
+        return httpx.Response(200, content=body(), headers={"Content-Type": "application/x-ndjson"})
+
+    client = OllamaClient(TEST_HOST, transport=httpx.MockTransport(handle))
+
+    with pytest.raises(ModelTimeoutError) as caught:
+        client.chat({"model": MODEL, "messages": []}, timeout_s=0.3)
+
+    assert (caught.value.partial, caught.value.chunks) == ('{"cha', 1)
+    assert caught.value.ttft_ms is not None
+
+
+class HangingTransport(httpx.MockTransport):
+    """Стрим отдает первый чанк и молчит, пока клиент не закроет соединение, как Ollama на разрыве."""
+
+    def __init__(self) -> None:
+        super().__init__(self.handle)
+        self.closed = threading.Event()
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        def body():
+            yield (json.dumps(STREAM_CHUNKS[0]) + "\n").encode()
+            self.closed.wait(timeout=5)
+            raise httpx.ReadError("connection closed", request=request)
+
+        return httpx.Response(200, content=body(), headers={"Content-Type": "application/x-ndjson"})
+
+    def close(self) -> None:
+        self.closed.set()
+
+
+def test_timeout_closes_connection_to_cancel_generation() -> None:
+    transport = HangingTransport()
+
+    with pytest.raises(ModelTimeoutError):
+        OllamaClient(TEST_HOST, transport=transport).chat({"model": MODEL, "messages": []}, timeout_s=0.2)
+
+    assert transport.closed.is_set()
+
+
+def test_chat_limits_reply_to_reply_budget() -> None:
+    system, client = single([json.dumps(VALID)])
+
+    system.process_episode(make_context([EVENT]), make_tools())
+
+    assert client.payloads[0]["options"]["num_predict"] == REPLY_TOKENS
+
+
+def test_reply_cut_at_token_limit_is_not_retried() -> None:
+    # Повтор под тем же num_predict оборвался бы так же: второй вызов не тратится
+    truncated = {"role": "assistant", "content": '{"changes": [{"action": "set_fi'}
+    system, client = single([truncated, json.dumps(VALID)])
+    client.done_reasons = ["length", "stop"]
+
+    output = system.process_episode(make_context([EVENT]), make_tools())
+
+    assert [step.error for step in output.trace_steps if step.kind == "llm"] == ["reply_truncated"]
+    assert len(client.payloads) == 1
+    assert (output.proposals, output.stop_reason) == ([], StopReason.INVALID_OUTPUT)
+
+
+def test_timed_out_call_is_traced_with_partial_answer() -> None:
+    system, _ = single([ModelTimeoutError(90, ttft_ms=900.0, partial='{"changes": [', chunks=3)])
+
+    output = system.process_episode(make_context([EVENT]), make_tools())
+
+    step = next(step for step in output.trace_steps if step.kind == "llm")
+    assert (step.error, step.output, step.ttft_ms, step.tokens_out) == ("timeout", '{"changes": [', 900.0, 3)
+    assert output.stop_reason == StopReason.TIMEOUT

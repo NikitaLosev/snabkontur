@@ -3,10 +3,31 @@ name = "snabkontur"
 version = "0.1.0"
 # sqlite3.connect(autocommit=...), datetime.UTC и StrEnum
 requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.10,<3",
+    # Судья eval/score.py ходит в OpenAI-совместимый эндпоинт, в том числе локального Ollama
+    "langchain-openai>=1.0,<2",
+    "ollama>=0.6,<0.7",
+    "httpx>=0.28,<0.29",
+    # Токенизатор модели из GGUF перед вызовом, snab/tokens.py
+    "gguf>=0.19,<0.20",
+    "tokenizers>=0.23,<0.24",
+    "numpy>=2.5,<3",
+    "scipy>=1.18,<2",
+    "statsmodels>=0.15,<0.16",
+    "opentelemetry-sdk>=1.46,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.46,<2",
+    "openinference-semantic-conventions>=0.1.48,<0.2",
+]
+
+[dependency-groups]
+dev = ["pytest>=9,<10", "ruff>=0.17,<0.18"]
+# Локальный UI трейсов; ставится отдельно, харнессу для прогона не нужен
+observability = ["arize-phoenix>=23,<24"]
 
 [tool.ruff]
 line-length = 120
-include = ["snab/**/*.py", "tests/**/*.py"]
+include = ["snab/**/*.py", "tests/**/*.py", "scripts/**/*.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "Q", "B", "UP"]
