@@ -270,8 +270,9 @@ tmp/
 eval-report*.json
 eval/.score-selfcheck.json
 
-# Runner outputs: the reference run is versioned whole, other runs only by metadata and scores;
-# traces and predictions are too large and are rebuilt by make
+# Runner outputs: the reference run is versioned whole, other runs keep only metadata and scores;
+# KT-4 traces and predictions are versioned gzipped below.
+# LLM runs are not reproduced bit-for-bit by make (timeouts depend on GPU load)
 /runs/*
 !/runs/*/
 /runs/*/*
@@ -279,8 +280,20 @@ eval/.score-selfcheck.json
 !/runs/*/meta.json
 !/runs/*/summary.json
 !/runs/*/eval-report*.json
+# КТ-4: структурированные логи, дашборд и выдержки трейсов к разборам провалов
+!/runs/kt4-*/log.jsonl
+# Полные трейсы и предсказания КТ-4 сжаты: по ним проверяются числа design doc, реплей и экспорт в Phoenix
+!/runs/kt4-*/trace.jsonl.gz
+!/runs/kt4-*/predictions*.jsonl.gz
+!/runs/kt4-ollama-memory.csv
+!/runs/kt4-dashboard/
+!/runs/kt4-dashboard/*
+!/runs/kt4-failures/
+!/runs/kt4-failures/*
 # Scratch runs are not referenced from the docs
 /runs/m1-rules-dev/
 /runs/timing/
+/runs/phoenix/
+/runs/repro/
 # A subset run copies the selected gold next to predictions; it must not be versioned
 /runs/kt3-ref/gold-selection.jsonl

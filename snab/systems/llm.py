@@ -17,14 +17,17 @@ import copy
 import hashlib
 import json
 import re
+import threading
 import time
-import urllib.error
-import urllib.request
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
 from math import ceil
 from pathlib import Path
 from typing import Any, Literal
 
+import httpx
+import ollama
 from pydantic import BaseModel, ValidationError
 
 from snab.contracts import EpisodeContext, StopReason, SystemOutput, ToolResult, TraceStep
@@ -58,6 +61,7 @@ from snab.systems.rules import (
     parse_amount,
     resolve_date,
 )
+from snab.tokens import count_prompt_tokens
 from snab.tools import (
     DESCRIPTIVE_FIELDS,
     PURCHASE_ID,
@@ -74,16 +78,22 @@ SYSTEM_VERSION = "s1.1"
 # s1.2: поиск, привязку и прежние сообщения решает код, правила B0 дают модели кандидатов фактов
 HYBRID_VERSION = "s1.2"
 OLLAMA_URL = "http://localhost:11434"
+# /api/tags отвечает сразу; без лимита занятый Ollama подвесил бы запись meta.json в конце прогона
+TAGS_TIMEOUT_S = 10
 MODEL = "qwen3:4b-instruct-2507-q4_K_M"
 TEMPERATURE = 0
 SEED = 42
 NUM_CTX = 8192
-NS_PER_MS = 1_000_000
 PROMPT_DIR = Path(__file__).resolve().parent.parent / "prompts"
 PROMPTS = {path.stem: path.read_text(encoding="utf-8").strip() for path in sorted(PROMPT_DIR.glob("*.md"))}
 # Остаток окна на ответ: итоговый дифф на куске - до ~800 токенов (раздел 6 design doc)
 REPLY_TOKENS = 1024
 PROMPT_TOKEN_BUDGET = NUM_CTX - REPLY_TOKENS
+# done_reason последнего чанка, когда генерация остановилась на num_predict
+TRUNCATED_REPLY = "length"
+TRUNCATED_ERROR = "reply_truncated"
+# Части запроса к Ollama помимо messages: их хэш пишется в трейс и сверяется при повторе
+PAYLOAD_KEYS = ("format", "tools", "options")
 # Оценка до вызова, с запасом для кириллицы в JSON; точное число пишет Ollama в prompt_eval_count
 CHARS_PER_TOKEN = 2.5
 MAX_OPEN_QUESTIONS = 5
@@ -266,32 +276,86 @@ class QueryAnswer(BaseModel):
     answer: dict[str, Any]
 
 
-class OllamaClient:
-    """HTTP-клиент нативного Ollama на stdlib."""
+class ModelTimeoutError(TimeoutError):
+    """Вызов модели не уложился в дедлайн; несет то, что успело прийти из стрима."""
 
-    def __init__(self, base_url: str = OLLAMA_URL) -> None:
+    def __init__(self, timeout_s: float, ttft_ms: float | None, partial: str, chunks: int) -> None:
+        super().__init__(f"ollama did not answer in {timeout_s} s")
+        self.ttft_ms = ttft_ms
+        self.partial = partial
+        self.chunks = chunks
+
+
+def collect_stream(chunks: Iterable[ollama.ChatResponse], started: float, progress: dict) -> dict:
+    """Чанки /api/chat -> словарь ответа: склеенный контент, вызовы инструментов, счетчики и ttft_ms.
+
+    progress заполняется по ходу стрима: при таймауте по нему видно, начала ли модель отвечать.
+    """
+    tool_calls, final = [], None
+    for chunk in chunks:
+        if progress["ttft_ms"] is None:
+            progress["ttft_ms"] = (time.perf_counter() - started) * 1000
+        progress["content"].append(chunk.message.content or "")
+        tool_calls.extend(call.model_dump() for call in chunk.message.tool_calls or [])
+        final = chunk
+    response = final.model_dump(exclude={"message"})
+    content = "".join(progress["content"])
+    response["message"] = {"role": "assistant", "content": content, "tool_calls": tool_calls or None}
+    response["ttft_ms"] = progress["ttft_ms"]
+    return response
+
+
+class OllamaClient:
+    """Официальный SDK ollama со стримингом: ответ /api/chat одним словарем и время до первого токена."""
+
+    def __init__(self, base_url: str = OLLAMA_URL, transport: httpx.BaseTransport | None = None) -> None:
         self.base_url = base_url
+        # Подменный транспорт нужен тестам; в прогоне httpx берет обычный
+        self.transport = transport
+
+    def connect(self, timeout_s: float | None = None) -> ollama.Client:
+        """Новый клиент SDK со своим соединением: его можно закрыть, не задев другие вызовы."""
+        return ollama.Client(host=self.base_url, timeout=timeout_s, transport=self.transport)
 
     def chat(self, payload: dict, timeout_s: float) -> dict:
-        """POST /api/chat без стриминга; зависший вызов дает TimeoutError."""
-        request = urllib.request.Request(
-            f"{self.base_url}/api/chat",
-            data=json.dumps(payload, ensure_ascii=False).encode(),
-            headers={"Content-Type": "application/json"},
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=timeout_s) as response:
-                return json.loads(response.read())
-        except urllib.error.URLError as error:
-            if isinstance(error.reason, TimeoutError):
-                raise TimeoutError(f"ollama did not answer in {timeout_s} s") from error
-            raise
+        """Вызов модели целиком не дольше timeout_s; зависший вызов дает TimeoutError.
+
+        Стрим читается в отдельном потоке, а дедлайн держит join: Ollama отдает заголовки
+        только с первым токеном, после загрузки модели и чтения промпта, поэтому таймаут
+        чтения httpx не может быть общим дедлайном. После дедлайна клиент вызова закрывается:
+        разрыв соединения отменяет генерацию в Ollama, иначе следующий вызов ждал бы в очереди
+        за брошенным.
+        """
+        started = time.perf_counter()
+        outcome, progress = {}, {"ttft_ms": None, "content": []}
+        client = self.connect(timeout_s)
+
+        def read_stream() -> None:
+            """Чанки стрима -> outcome; ошибка Ollama сохраняется для основного потока.
+
+            После таймаута сюда приходит ошибка закрытого соединения. Ее никто не читает:
+            основной поток уже поднял ModelTimeoutError.
+            """
+            try:
+                outcome["response"] = collect_stream(client.chat(**payload, stream=True), started, progress)
+            except Exception as error:  # граница потока: ошибку поднимает основной поток
+                outcome["error"] = error
+
+        reader = threading.Thread(target=read_stream, daemon=True)
+        reader.start()
+        reader.join(timeout_s)
+        client.close()
+        if reader.is_alive():
+            received = list(progress["content"])
+            raise ModelTimeoutError(timeout_s, progress["ttft_ms"], "".join(received), len(received))
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome["response"]
 
     def model_digest(self, model: str) -> str | None:
-        """Digest локальной модели из /api/tags или None, если ее нет."""
-        with urllib.request.urlopen(f"{self.base_url}/api/tags", timeout=10) as response:
-            models = json.loads(response.read())["models"]
-        return next((item["digest"] for item in models if item["name"] == model), None)
+        """Digest локальной модели или None, если ее нет."""
+        with self.connect(TAGS_TIMEOUT_S) as client:
+            return next((item.digest for item in client.list().models if item.model == model), None)
 
 
 @dataclass
@@ -348,6 +412,12 @@ class CodeHints:
 def sha256_text(text: str) -> str:
     """sha256 строки в UTF-8."""
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+def payload_hash(payload: dict) -> str:
+    """Запрос к Ollama -> sha256 его format, tools и options."""
+    parts = {key: payload.get(key) for key in PAYLOAD_KEYS}
+    return sha256_text(json.dumps(parts, ensure_ascii=False, sort_keys=True))
 
 
 def estimate_tokens(text: str) -> int:
@@ -735,17 +805,18 @@ def llm_step(args: dict, prompt_text: str, response: dict | None, started: float
     """Запись вызова модели: промпт, ответ, токены контекста и время до первого токена.
 
     tokens_in - prompt_eval_count Ollama: полный размер контекста вызова, в том числе
-    при попадании в кэш префикса. Без стриминга время до первого токена приближаем
-    загрузкой модели и чтением промпта.
+    при попадании в кэш префикса. ttft_ms - время до первого чанка стрима.
     """
     response = response or {}
     message = response.get("message", {})
+    elapsed_s = time.perf_counter() - started
     return TraceStep(
+        ts=(datetime.now(UTC) - timedelta(seconds=elapsed_s)).isoformat(timespec="milliseconds"),
         kind="llm",
         name=args["phase"],
         args=args,
         error=error,
-        latency_ms=(time.perf_counter() - started) * 1000,
+        latency_ms=elapsed_s * 1000,
         tokens_in=response.get("prompt_eval_count", 0),
         tokens_out=response.get("eval_count", 0),
         model=MODEL,
@@ -754,9 +825,7 @@ def llm_step(args: dict, prompt_text: str, response: dict | None, started: float
         output=json.dumps(message["tool_calls"], ensure_ascii=False)
         if message.get("tool_calls")
         else message.get("content"),
-        ttft_ms=(response.get("load_duration", 0) + response.get("prompt_eval_duration", 0)) / NS_PER_MS
-        if response
-        else None,
+        ttft_ms=response.get("ttft_ms"),
     )
 
 
@@ -764,12 +833,18 @@ class LlmSystem:
     """B1, S1 и S1.2: одно извлечение на кусок; у S1 перед ним развилка с инструментами у модели, у S1.2 - у кода."""
 
     def __init__(
-        self, name: str, use_tools: bool, client: OllamaClient | None = None, code_routing: bool = False
+        self,
+        name: str,
+        use_tools: bool,
+        client: OllamaClient | None = None,
+        code_routing: bool = False,
+        count_tokens: Callable[[str, list[dict], list[dict] | None], int] = count_prompt_tokens,
     ) -> None:
         self.name = name
         self.use_tools = use_tools
         self.code_routing = code_routing
         self.client = client or OllamaClient()
+        self.count_tokens = count_tokens
         self.session = Session()
 
     def describe(self) -> dict:
@@ -789,6 +864,7 @@ class LlmSystem:
             "temperature": TEMPERATURE,
             "seed": SEED,
             "num_ctx": NUM_CTX,
+            "num_predict": REPLY_TOKENS,
             "prompt_token_budget": PROMPT_TOKEN_BUDGET,
             "chars_per_token_estimate": CHARS_PER_TOKEN,
             "prompt_hashes": {name: sha256_text(text) for name, text in prompts.items()},
@@ -810,8 +886,19 @@ class LlmSystem:
         return self.session
 
     def process_episode(self, context: EpisodeContext, tools: ModelTools) -> SystemOutput:
-        """Кусок -> предложения по завершенным источникам, черновик и вопросы закупщику."""
-        session = self.session_for(context)
+        """Кусок -> предложения по завершенным источникам, черновик и вопросы закупщику.
+
+        Кусок работает с копией состояния истории. Копия заменяет состояние, только если
+        раннер не закрыл инструменты по таймауту: зависший поток, который проснулся после
+        дедлайна, не меняет черновик следующих кусков.
+        """
+        working = copy.deepcopy(self.session_for(context))
+        output = self.extract_episode(context, working, tools)
+        tools.run_if_open(lambda: setattr(self, "session", working))
+        return output
+
+    def extract_episode(self, context: EpisodeContext, session: Session, tools: ModelTools) -> SystemOutput:
+        """Извлечение по куску на рабочей копии состояния истории."""
         search = self.use_tools and needs_search(context.events)
         hints = route_chunk(context, session, tools) if self.code_routing else None
         instruction = PROMPTS["extract"] + (f"\n\n{PROMPTS['hybrid']}" if hints is not None else "")
@@ -866,26 +953,40 @@ class LlmSystem:
         self, messages: list[dict], tools: ModelTools, args: dict, schema: dict | None, tool_schemas: list | None
     ) -> tuple[dict | None, TraceStep | None, StopReason | None]:
         """Один вызов модели под бюджетом шагов -> ответ, шаг трейса, причина остановки или None."""
+        prompt_text = json.dumps(messages, ensure_ascii=False)
+        # Оценка по символам решает, что сократить; окно проверяет токенизатор модели на итоговом
+        # промпте со схемами, результатами инструментов и сообщением повтора, до списания вызова
+        prompt_tokens = self.count_tokens(MODEL, messages, tool_schemas)
+        args = {**args, "prompt_tokens": prompt_tokens}
+        if prompt_tokens > PROMPT_TOKEN_BUDGET:
+            overflow = llm_step(args, prompt_text, None, time.perf_counter(), "context_overflow")
+            return None, overflow, StopReason.BUDGET_EXHAUSTED
         if not tools.spend_model_call().ok:
             return None, None, StopReason.BUDGET_EXHAUSTED
         payload = {
             "model": MODEL,
             "messages": messages,
-            "stream": False,
             "think": False,
-            "options": {"temperature": TEMPERATURE, "seed": SEED, "num_ctx": NUM_CTX},
+            # num_predict держит ответ в бюджете окна: без лимита модель генерирует до таймаута
+            "options": {"temperature": TEMPERATURE, "seed": SEED, "num_ctx": NUM_CTX, "num_predict": REPLY_TOKENS},
         }
         if schema is not None:
             payload["format"] = schema
         if tool_schemas is not None:
             payload["tools"] = tool_schemas
-        prompt_text = json.dumps(messages, ensure_ascii=False)
+        args["payload_hash"] = payload_hash(payload)
         started = time.perf_counter()
         try:
             response = self.client.chat(payload, tools.budget.model_timeout_s)
+        except ModelTimeoutError as error:
+            # Начало ответа и число чанков отличают зависание до первого токена от бесконечной генерации
+            partial = {"message": {"content": error.partial}, "ttft_ms": error.ttft_ms, "eval_count": error.chunks}
+            return None, llm_step(args, prompt_text, partial, started, "timeout"), StopReason.TIMEOUT
         except TimeoutError:
             return None, llm_step(args, prompt_text, None, started, "timeout"), StopReason.TIMEOUT
-        return response, llm_step(args, prompt_text, response, started, None), None
+        # Ответ, обрезанный по num_predict, отличается от невалидного: JSON оборвался на лимите
+        error = TRUNCATED_ERROR if response.get("done_reason") == TRUNCATED_REPLY else None
+        return response, llm_step(args, prompt_text, response, started, error), None
 
     def ask(
         self,
@@ -908,6 +1009,9 @@ class LlmSystem:
             try:
                 reply = reply_model.model_validate_json(content)
             except ValidationError as error:
+                if step.error == TRUNCATED_ERROR:
+                    # Повтор того же промпта при T=0 и том же num_predict оборвется так же
+                    break
                 step.error = "invalid_output"
                 messages = [
                     *messages,
@@ -989,6 +1093,8 @@ class LlmSystem:
         if failed_tool is not None:
             code = TOOL_FAILURE_ISSUES[failed_tool["code"]]
             purchase_id = failed_tool["purchase_id"]
+        if code is None and any(step.error == "context_overflow" for step in steps):
+            code = "context_overflow"
         code = code or FAILURE_ISSUES.get(stop_reason, stop_reason.value)
         issue = {"code": code, "after": context.episode_id, "event_id": context.events[0]["id"]}
         if purchase_id is not None:

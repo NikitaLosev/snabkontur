@@ -8,13 +8,16 @@ Micro precision/recall по всем фактам дает длинным ист
 
 import argparse
 import json
-import random
 import sys
 from collections import defaultdict
 from dataclasses import dataclass
-from math import sqrt
 from pathlib import Path
 
+import numpy as np
+from scipy.stats import bootstrap
+from statsmodels.stats.proportion import proportion_confint
+
+from snab.jsonl import read_jsonl
 from snab.run import percentile
 
 CATEGORIES = ("extraction", "decisions", "entities", "trust", "crm", "summary", "workflow", "memory")
@@ -24,7 +27,6 @@ LONG_HISTORY_CATEGORY = "memory"
 MIN_CASES_FOR_DECISION = 20
 BOOTSTRAP_SAMPLES = 2000
 SEED = 42
-Z95 = 1.96
 PASSED, FAILED, PENDING = "passed", "failed", "pending"
 # Факт, по которому без судьи нет вердикта: сам по себе не провал кейса
 PENDING_DETAIL = "unsupported_or_pending_evidence"
@@ -65,8 +67,7 @@ def case_status(case: dict) -> str:
 def trace_by_case(path: Path, repeat: int) -> dict[str, dict]:
     """trace.jsonl -> по кейсу задержки эпизодов, вызовы LLM и токены первого повтора."""
     stats = defaultdict(lambda: {"episode_ms": [], "llm_calls": 0, "tokens": 0})
-    for line in path.read_text(encoding="utf-8").splitlines():
-        record = json.loads(line)
+    for record in read_jsonl(path):
         if record["repeat"] != repeat:
             continue
         case = stats[record["case_id"]]
@@ -90,10 +91,10 @@ def case_row(case: dict, trace: dict) -> dict:
     return row
 
 
-def report_path(run_dir: Path) -> Path:
-    """eval-report.json, а у прогона с --repeat отчет первого повтора."""
+def report_path(run_dir: Path, repeat: int = 1) -> Path:
+    """eval-report.json, а у прогона с --repeat отчет повтора repeat, по умолчанию первого."""
     single = run_dir / "eval-report.json"
-    return single if single.exists() else run_dir / "eval-report-r1.json"
+    return single if single.exists() else run_dir / f"eval-report-r{repeat}.json"
 
 
 def load_run(run_dir: Path) -> Run:
@@ -117,12 +118,8 @@ def wilson(successes: int, total: int) -> list[float] | None:
     """Доверительный интервал Вилсона 95% для доли; без наблюдений интервала нет."""
     if not total:
         return None
-    share = successes / total
-    center = share + Z95**2 / (2 * total)
-    half = Z95 * sqrt(share * (1 - share) / total + Z95**2 / (4 * total**2))
-    scale = 1 + Z95**2 / total
-    # При 0 или n успехах округление дает -0.000 вместо границы
-    return [max(0.0, (center - half) / scale), min(1.0, (center + half) / scale)]
+    low, high = proportion_confint(successes, total, alpha=0.05, method="wilson")
+    return [float(low), float(high)]
 
 
 def micro(rows: list[dict], metric: str) -> dict:
@@ -187,17 +184,19 @@ def slices(cases: dict[str, dict]) -> list[tuple[str, list[str]]]:
     return result + [(case_id, [case_id]) for case_id in by_category[LONG_HISTORY_CATEGORY]]
 
 
-def bootstrap_delta(pairs: list[tuple[float, float]], rng: random.Random) -> dict | None:
-    """Пары (A, B) по кейсам -> средняя разность B - A и перцентильный интервал 95%."""
+def bootstrap_delta(pairs: list[tuple[float, float]], rng: np.random.Generator) -> dict | None:
+    """Пары (A, B) по кейсам -> средняя разность B - A и перцентильный интервал 95% парного бутстрепа."""
     if not pairs:
         return None
-    deltas = [b - a for a, b in pairs]
-    means = sorted(sum(rng.choices(deltas, k=len(deltas))) / len(deltas) for _ in range(BOOTSTRAP_SAMPLES))
-    return {
-        "delta": sum(deltas) / len(deltas),
-        "ci95": [means[int(0.025 * BOOTSTRAP_SAMPLES)], means[int(0.975 * BOOTSTRAP_SAMPLES) - 1]],
-        "cases": len(pairs),
-    }
+    deltas = np.array([b - a for a, b in pairs])
+    if np.all(deltas == deltas[0]):
+        # У одинаковых разностей нет разброса: scipy отказывается считать интервал, он вырожден
+        return {"delta": float(deltas[0]), "ci95": [float(deltas[0])] * 2, "cases": len(pairs)}
+    result = bootstrap(
+        (deltas,), np.mean, n_resamples=BOOTSTRAP_SAMPLES, method="percentile", random_state=rng, vectorized=True
+    )
+    interval = result.confidence_interval
+    return {"delta": float(deltas.mean()), "ci95": [float(interval.low), float(interval.high)], "cases": len(pairs)}
 
 
 def value_delta(base: dict, other: dict) -> float | None:
@@ -212,7 +211,7 @@ def compare_runs(base: Run, other: Run) -> dict:
     if base.meta["dataset_sha256_lf"] != other.meta["dataset_sha256_lf"]:
         raise ValueError(f"{base.name} и {other.name} оценены на разных версиях набора")
     common = {case_id: base.cases[case_id] for case_id in base.cases if case_id in other.cases}
-    rng = random.Random(SEED)
+    rng = np.random.default_rng(SEED)
     rows = []
     for label, ids in slices(common):
         a = aggregate([base.cases[case_id] for case_id in ids])

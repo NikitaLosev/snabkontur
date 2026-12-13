@@ -11,6 +11,7 @@
 import argparse
 import hashlib
 import json
+import logging
 import platform
 import re
 import resource
@@ -18,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+import tomllib
 from collections import Counter
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -29,14 +31,16 @@ from pydantic import ValidationError
 
 from snab.contracts import REPO_ROOT, SCORER, SCORER_PATH, EpisodeContext, Proposal, StopReason, SystemOutput
 from snab.crm import MockCrm
+from snab.logs import STEP_LOGGER, step_log
 from snab.systems import SYSTEMS, System, build_system
-from snab.tools import DEFAULT_BUDGET, FaultInjector, ModelTools, StepBudget
+from snab.tools import DEFAULT_BUDGET, FaultInjector, ModelTools, StepBudget, same_stem, words
 from snab.trace import Tracer
 
 DATASETS = {"dev": REPO_ROOT / "eval" / "dev.jsonl", "test": REPO_ROOT / "eval" / "test.jsonl"}
-REQUIREMENTS = REPO_ROOT / "requirements.txt"
+PYPROJECT = REPO_ROOT / "pyproject.toml"
 CODE_DIR = REPO_ROOT / "snab"
 REQUIREMENT_NAME = re.compile(r"^[A-Za-z0-9_.-]+")
+step_logger = logging.getLogger(STEP_LOGGER)
 REPORT_METRICS = (
     "diff_precision",
     "diff_recall",
@@ -68,6 +72,23 @@ def same_atom(reference: dict, actual: dict) -> bool:
     return SCORER.equal(reference["value"], actual["value"], reference["field"])
 
 
+def closest_title(atom: dict, candidates: list[dict]) -> dict | None:
+    """Задача gold с тем же исполнителем, сроком и статусом, ближайшая по словам названия.
+
+    Две разные задачи с одинаковыми атрибутами закупщик различает по названию; если по
+    названию выбрать нельзя или ни одно слово не совпало, сопоставления нет и подтверждать нечего.
+    """
+    if not candidates:
+        return None
+    title = words(atom["value"].get("title") or "")
+    overlap = [
+        sum(any(same_stem(word, other) for other in words(reference["value"].get("title") or "")) for word in title)
+        for reference in candidates
+    ]
+    best = max(overlap)
+    return candidates[overlap.index(best)] if best > 0 and overlap.count(best) == 1 else None
+
+
 def map_gold_proposals(case: dict, proposals: list[dict]) -> dict[str, list[str]]:
     """ID предложения gold -> ID предложений системы по сопоставлению фактов."""
     predicted_case = {**case, "gold": {**case["gold"], "proposals": proposals}}
@@ -76,16 +97,23 @@ def map_gold_proposals(case: dict, proposals: list[dict]) -> dict[str, list[str]
     for atom in SCORER.atoms(predicted_case):
         if atom["kind"] != "task":
             continue
-        for reference in expected:
-            if (
-                reference["kind"] == "task"
-                and reference["task_id"] not in task_map.values()
-                and same_atom(reference, atom)
-            ):
-                task_map[atom["task_id"]] = reference["task_id"]
-                break
+        alike = [reference for reference in expected if reference["kind"] == "task" and same_atom(reference, atom)]
+        free = [reference for reference in alike if reference["task_id"] not in task_map.values()]
+        # Если задач с такими атрибутами в gold несколько, название должно совпасть хотя бы словом,
+        # даже когда свободной осталась одна: иначе подтверждается чужая задача
+        reference = closest_title(atom, free) if len(alike) > 1 else (free[0] if free else None)
+        if reference is not None:
+            task_map[atom["task_id"]] = reference["task_id"]
     predicted = SCORER.atoms(predicted_case, task_map)
-    pairs, _ = SCORER.match_items(expected, predicted, same_atom)
+
+    def same_mapped(reference: dict, actual: dict) -> bool:
+        """Задача системы подтверждает только ту задачу gold, с которой ее сопоставили по названию."""
+        actual_id = actual.get("task_id")
+        if reference["kind"] == "task" and actual_id and task_map.get(actual_id, actual_id) != reference.get("task_id"):
+            return False
+        return same_atom(reference, actual)
+
+    pairs, _ = SCORER.match_items(expected, predicted, same_mapped)
     mapping = {}
     for expected_index, predicted_index in pairs:
         system_ids = mapping.setdefault(expected[expected_index]["proposal_id"], [])
@@ -266,6 +294,8 @@ class CaseReplay:
             stop_reason=output.stop_reason.value,
             result={"proposals": len(accepted), "issues": len(output.issues), "answers": len(output.answers)},
         )
+        # Корневой шаг куска записан в лог при старте; итог куска - отдельной строкой с тем же span_id
+        step_logger.info("episode_end", extra={"fields": span})
         self.stop_reasons[output.stop_reason.value] += 1
         self.issues.extend(output.issues)
         self.answers.extend(output.answers)
@@ -290,9 +320,12 @@ class CaseReplay:
         worker = threading.Thread(target=target, daemon=True)
         worker.start()
         worker.join(self.budget.episode_timeout_s)
-        if worker.is_alive():
+        if worker.is_alive() and self.tools.close_unless_committed():
             self.replace_tools()
             return SystemOutput(stop_reason=StopReason.TIMEOUT), "timeout"
+        # Система уже приняла состояние куска и лишь собирает ответ: дожидаемся его, чтобы
+        # решение раннера и состояние истории не разошлись
+        worker.join()
         error = outcome.get("error")
         if isinstance(error, TimeoutError):
             return SystemOutput(stop_reason=StopReason.TIMEOUT), "timeout"
@@ -516,12 +549,9 @@ def file_sha256(path: Path) -> str:
 
 
 def requirement_versions() -> dict[str, str]:
-    """Установленные версии всех пакетов из requirements.txt."""
-    names = [
-        REQUIREMENT_NAME.match(line).group(0)
-        for line in REQUIREMENTS.read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.startswith("#")
-    ]
+    """Установленные версии зависимостей проекта из pyproject.toml."""
+    project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]
+    names = [REQUIREMENT_NAME.match(requirement).group(0) for requirement in project["dependencies"]]
     return {name: version(name) for name in names}
 
 
@@ -530,9 +560,12 @@ def dataset_path(args: argparse.Namespace) -> Path:
     return args.cases or DATASETS[args.split]
 
 
-def collect_meta(args: argparse.Namespace, system: System, cases: list[dict], started: str, finished: str) -> dict:
-    """Все, что нужно для воспроизведения прогона, включая хэши кода при грязном дереве."""
-    dataset = dataset_path(args)
+def snapshot_code() -> dict:
+    """Коммит, хэш диффа и sha256 файлов кода на момент вызова.
+
+    Снимается до первого кейса: правка файлов во время долгого прогона не попадает в meta.json
+    как код, которым шел прогон.
+    """
     git_dirty = bool(git_output("status", "--porcelain").strip())
     return {
         "git_sha": git_output("rev-parse", "HEAD").strip(),
@@ -540,7 +573,19 @@ def collect_meta(args: argparse.Namespace, system: System, cases: list[dict], st
         "git_diff_sha256": hashlib.sha256(git_output("diff", "HEAD", "--binary").encode()).hexdigest()
         if git_dirty
         else None,
-        "code_sha256": {str(path.relative_to(REPO_ROOT)): file_sha256(path) for path in sorted(CODE_DIR.rglob("*.py"))},
+        "code_sha256": {
+            str(path.relative_to(CODE_DIR.parent)): file_sha256(path) for path in sorted(CODE_DIR.rglob("*.py"))
+        },
+    }
+
+
+def collect_meta(
+    args: argparse.Namespace, system: System, cases: list[dict], code: dict, started: str, finished: str
+) -> dict:
+    """Все, что нужно для воспроизведения прогона; code - снимок кода со старта прогона."""
+    dataset = dataset_path(args)
+    return {
+        **code,
         "scorer_sha256": file_sha256(SCORER_PATH),
         "dataset": str(dataset.relative_to(REPO_ROOT)),
         "dataset_sha256_lf": file_sha256(dataset),
@@ -726,10 +771,12 @@ def main(argv: list[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     cases = select_cases(read_cases(dataset_path(args)), args)
     gold = gold_file(args, cases, out_dir)
+    code = snapshot_code()
     started, cpu_started = time.perf_counter(), time.process_time()
     all_records, all_stats, reports = [], [], []
     for repeat in range(1, args.repeat + 1):
-        rows, records, case_stats = replay_cases(cases, system, run_id, repeat)
+        with step_log(out_dir / "log.jsonl"):
+            rows, records, case_stats = replay_cases(cases, system, run_id, repeat)
         suffix = "" if args.repeat == 1 else f"-r{repeat}"
         predictions = out_dir / f"predictions{suffix}.jsonl"
         write_jsonl(predictions, rows)
@@ -747,7 +794,7 @@ def main(argv: list[str] | None = None) -> int:
             for case in cases
         }
     write_jsonl(out_dir / "trace.jsonl", all_records)
-    meta = collect_meta(args, system, cases, started_at.isoformat(), datetime.now(UTC).isoformat())
+    meta = collect_meta(args, system, cases, code, started_at.isoformat(), datetime.now(UTC).isoformat())
     (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     (out_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     metrics = {name: reports[0]["metrics"][name] for name in REPORT_METRICS}

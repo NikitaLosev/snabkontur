@@ -15,16 +15,27 @@ SCENARIO_SYSTEMS ?= hybrid agent llm_single
 ifeq ($(origin SYSTEM),command line)
 SCENARIO_SYSTEMS := $(SYSTEM)
 endif
+# КТ-4: выбранная по ADR-001 B1.1 в двух повторах test; B0 на правилах детерминирован, у него один повтор
+TEST_REPEAT ?= 2
+# Замер памяти Ollama раз в MEMORY_INTERVAL_S секунд, время в UTC
+MEMORY_CSV ?= runs/ollama-memory.csv
+MEMORY_INTERVAL_S ?= 30
+# Судья другого семейства, чем Qwen системы: gemma3:4b с окном 32k (eval/judge/Modelfile), через
+# OpenAI-совместимый эндпоинт локального Ollama. Запрос длиннее ~27k токенов судья не получает: context_too_large
+JUDGE_MODEL ?= snab-judge-gemma3
+JUDGE_URL ?= http://localhost:11434/v1
+JUDGE_MAX_CHARS ?= 80000
+RUN ?= runs/kt4-dev-llm_single
 
-.PHONY: venv lint test baseline eval dev memory scenarios noisy report
+.PHONY: venv lint test baseline eval dev memory scenarios noisy report full judge-model judge phoenix traces dashboard replay ollama-memory
 
+# observability ставит Phoenix для make phoenix и make traces
 venv:
-	python3 -m venv .venv
-	$(PYTHON) -m pip install -r requirements.txt -r requirements-dev.txt
+	uv sync --group dev --group observability
 
 lint:
-	$(PYTHON) -m ruff check snab tests
-	$(PYTHON) -m ruff format --check snab tests
+	$(PYTHON) -m ruff check snab tests scripts
+	$(PYTHON) -m ruff format --check snab tests scripts
 
 test:
 	$(PYTHON) -m pytest
@@ -53,3 +64,38 @@ noisy:
 # make report RUNS="runs/kt3-ref runs/eval-agent-dev"
 report:
 	$(PYTHON) -m snab.report $(RUNS) --out $(OUT)/REPORT.md
+
+# FULL: те же команды, что дали сохраненные прогоны КТ-4 (argv в их meta.json), в том же порядке.
+# Сохраненные прогоны писались с OUT=runs; по умолчанию новый прогон идет в runs/repro рядом с ними
+full:
+	$(PYTHON) -m snab.run --system rules --split test --i-know-this-is-heldout --out $(OUT)/kt4-test-rules
+	$(PYTHON) -m snab.run --system rules --split dev --out $(OUT)/kt4-dev-rules
+	$(PYTHON) -m snab.run --system llm_single --split test --i-know-this-is-heldout --repeat $(TEST_REPEAT) \
+		--out $(OUT)/kt4-test-llm_single
+	$(PYTHON) -m snab.run --system llm_single --split dev --out $(OUT)/kt4-dev-llm_single
+
+judge-model:
+	ollama create snab-judge-gemma3 -f eval/judge/Modelfile
+
+# make judge RUN=runs/kt4-dev-llm_single GOLD=eval/dev.jsonl: дооценка проверок, которые ждут судью
+judge:
+	$(PYTHON) eval/score.py --gold $(GOLD) --predictions $(RUN)/predictions$(SUFFIX).jsonl \
+		--output $(RUN)/eval-report-judge$(SUFFIX).json --model $(JUDGE_MODEL) --base-url $(JUDGE_URL) --max-judge-chars $(JUDGE_MAX_CHARS)
+
+phoenix:
+	PHOENIX_WORKING_DIR=runs/phoenix PHOENIX_TELEMETRY_ENABLED=false .venv/bin/phoenix serve
+
+traces:
+	$(PYTHON) -m snab.otel $(RUN)
+
+# make dashboard RUNS="runs/kt4-test-llm_single runs/kt4-dev-llm_single runs/kt4-test-rules runs/kt4-dev-rules"
+dashboard:
+	$(PYTHON) -m snab.dashboard $(RUNS) --out $(OUT)/dashboard.html
+
+# Код 4: все кейсы совпали, но параметры системы изменились после прогона (num_predict у прогонов КТ-4), это не провал реплея
+replay:
+	$(PYTHON) -m snab.replay $(RUN) || [ $$? -eq 4 ]
+
+# Память Ollama во время прогона, до Ctrl+C: make ollama-memory MEMORY_CSV=runs/<прогон>-memory.csv
+ollama-memory:
+	sh scripts/ollama_memory.sh $(MEMORY_CSV) $(MEMORY_INTERVAL_S)

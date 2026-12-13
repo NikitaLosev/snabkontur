@@ -4,11 +4,13 @@
 
 ## Быстрый запуск
 
-Команды выполняются из корня проекта в PowerShell. Нужен Python 3.10 или новее
+Команды выполняются из корня проекта, примеры ниже - для PowerShell. Нужны Python 3.12 или новее и [uv](https://docs.astral.sh/uv/). Зависимости ставятся по `pyproject.toml` и `uv.lock` в `.venv`:
 
 ```powershell
-python -m pip install -r requirements.txt
+uv sync --group dev
 ```
+
+На macOS и Linux то же делает `make venv`
 
 Самопроверка на первых десяти кейсах без обращения к модели:
 
@@ -28,7 +30,7 @@ python eval/score.py --gold eval/dev.jsonl --predictions predictions.jsonl --lim
 
 Для внешнего провайдера задайте его `OPENAI_BASE_URL`, имя модели в `JUDGE_MODEL` и ключ в `OPENAI_API_KEY`. Параметры `--base-url` и `--model` имеют приоритет над переменными окружения. Локальному серверу ключ не нужен
 
-Если зависимости установлены в локальное окружение проекта, замените `python` на `.venv/Scripts/python.exe`
+После `uv sync` замените `python` на `.venv/Scripts/python.exe` в Windows или `.venv/bin/python` в macOS и Linux, либо запускайте через `uv run python`
 
 > Путь `/api/v1/chat` из примера curl - собственный API сервера. LangChain использует OpenAI-совместимый `/v1/chat/completions`, поэтому `base-url` должен заканчиваться на `/v1`
 
