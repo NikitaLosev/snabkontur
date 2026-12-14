@@ -189,12 +189,17 @@ def check_prompt_tokens(llm_records: list[dict]) -> None:
             )
 
 
-def replay_case(case: dict, records: list[dict], recorded_row: dict, meta: dict) -> str | None:
-    """Кейс и его записи трейса одного повтора -> описание первого расхождения или None."""
+def replay_case(case: dict, records: list[dict], recorded_row: dict, meta: dict, inline: bool = False) -> str | None:
+    """Кейс и его записи трейса одного повтора -> описание первого расхождения или None.
+
+    inline - раннер без потоков, как в браузерном живом режиме на Pyodide.
+    """
     llm_records = [record for record in records if record["kind"] == "llm"]
     check_prompt_tokens(llm_records)
     client = ReplayClient(llm_records, meta.get("model_digest"))
-    replay = CaseReplay(case, build_replay_system(meta, client), records[0]["run_id"], records[0]["repeat"])
+    replay = CaseReplay(
+        case, build_replay_system(meta, client), records[0]["run_id"], records[0]["repeat"], inline=inline
+    )
     # Через JSON, как раннер пишет predictions: кортежи становятся списками
     row = json.loads(json.dumps(replay.run(), ensure_ascii=False))
     if client.divergence is not None:

@@ -1,0 +1,2105 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>СнабКонтур, панель разбора</title>
+<meta name="description" content="Закупщик загружает переписку или расшифровку звонка, СнабКонтур предлагает правки карточки закупки в CRM с дословными цитатами, закупщик подтверждает или отклоняет. Онлайн-демо разбирает примеры по записи прогона на отложенном тесте">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Science+Gothic:wght@600&family=Source+Serif+4:ital,wght@1,400;1,600&family=Martian+Mono:wght@400;500;600;700&family=Onest:wght@400;500;600&display=swap">
+<style>
+/* Шрифты из Google Fonts; без сети страница берет системные: верстка от этого не ломается */
+:root{
+  --display:"Science Gothic","Helvetica Neue",Arial,system-ui,sans-serif;
+  --serif:"Source Serif 4",Georgia,"Times New Roman",serif;
+  --mono:"Martian Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --text:"Onest",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mark:#FFE45C;--mark-ink:#1B1F2A;
+  --head:60px;
+}
+[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#0B1324;--bg2:#101B31;--bg3:#16233D;
+  --ink:#EDE8DF;--muted:#8792A8;--line:rgba(237,232,223,.14);
+  --thread:#FF5A4E;--ok:#7FD1AE;--mark:#D9C25E;--wait:#F2C14E;--wait-bg:rgba(242,193,78,.13);--ok-bg:rgba(127,209,174,.12);
+}
+[data-theme=light]{
+  color-scheme:light;
+  --bg:#F2EDE3;--bg2:#FBF8F2;--bg3:#E8E1D3;
+  --ink:#1B1F2A;--muted:#575E6E;--line:rgba(27,31,42,.16);
+  --thread:#B3261E;--ok:#1E6B49;--wait:#8A5A00;--wait-bg:rgba(138,90,0,.10);--ok-bg:rgba(30,107,73,.10);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--text);-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--thread);outline-offset:3px;border-radius:6px}
+[hidden]{display:none!important}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+
+/* шапка */
+.top{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--line)}
+.top-in{max-width:1480px;margin:0 auto;height:var(--head);display:flex;align-items:center;gap:6px 18px;padding:0 20px}
+.brand{font:600 19px/1 var(--display);letter-spacing:.02em;margin:0 12px 0 0;white-space:nowrap}
+.tabs{display:flex;gap:4px;height:100%}
+.tab{border:0;background:none;padding:0 12px;cursor:pointer;font:500 15px/1 var(--text);color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-1px}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--thread)}
+.top-r{margin-left:auto;display:flex;align-items:center;gap:8px}
+.link{background:none;border:0;padding:10px 6px;min-height:44px;cursor:pointer;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px;font-size:15px}
+.ghost{min-height:40px;padding:0 12px;border:1px solid var(--line);background:transparent;border-radius:10px;cursor:pointer;font-size:14px;white-space:nowrap}
+.ghost:hover{border-color:var(--muted)}
+.ghost.sm{min-height:32px;padding:0 10px;font:500 12px/1 var(--text);letter-spacing:0;text-transform:none;color:var(--muted)}
+.ghost[aria-pressed=true]{color:var(--ink);border-color:var(--muted)}
+
+/* режим */
+.mode{max-width:1480px;margin:0 auto;padding:12px 20px 0;font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:baseline}
+.mode b{font:600 10px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--thread);border:1.5px solid var(--thread);border-radius:3px;padding:3px 5px 2px;flex:none;transform:translateY(-1px)}
+.lead{max-width:820px;margin:0 auto;padding:18px 20px 0}
+.lead p{margin:0;font:500 clamp(18px,2.1vw,22px)/1.4 var(--text);text-wrap:pretty}
+.lead p b{color:var(--thread);font-weight:600}
+
+/* кнопки */
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;padding:0 18px;border-radius:12px;border:0;cursor:pointer;font:600 17px/1.2 var(--text);text-decoration:none}
+.btn:disabled{cursor:default;opacity:.55}
+.btn-main{background:var(--thread);color:#fff}
+[data-theme=dark] .btn-main{color:#1B1F2A}
+.btn-line{background:transparent;border:2px solid var(--line);color:var(--ink)}
+.btn-line:hover:not(:disabled){border-color:var(--muted)}
+.btn-ok{background:var(--ok);color:var(--bg)}
+.btn-no{background:transparent;border:2px solid var(--thread);color:var(--thread)}
+.btn-ok.alt,.btn-no.alt{background:transparent;border:2px solid var(--line);color:var(--muted)}
+.btn-s{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 14px;border-radius:10px;border:0;background:var(--thread);color:#fff;cursor:pointer;font:600 14px/1 var(--text);text-decoration:none;white-space:nowrap}
+[data-theme=dark] .btn-s{color:#1B1F2A}
+.btn-s.line{background:transparent;border:1.5px solid var(--line);color:var(--ink)}
+.btn-s.line:hover{border-color:var(--muted)}
+
+/* P0: загрузка */
+.up{max-width:880px;margin:0 auto;padding:26px 20px 64px;transition:opacity .28s ease-out,transform .28s ease-out}
+.up.leaving{opacity:0;transform:translateY(-14px)}
+.up h1{font:600 clamp(28px,4.2vw,44px)/1.08 var(--display);margin:0 0 12px;text-wrap:balance}
+.up-sub{margin:0 0 22px;font-size:17px;line-height:1.5;max-width:740px;text-wrap:pretty}
+.drop{position:relative;min-height:260px;border-radius:20px;background:var(--bg2);display:grid;place-items:center;padding:28px 22px;text-align:center;transition:background .15s}
+.drop-frame{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.drop-frame rect{x:1.5px;y:1.5px;width:calc(100% - 3px);height:calc(100% - 3px);rx:19px;fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:10 8;transition:stroke .15s}
+.drop.drag{background:var(--bg3)}
+.drop.drag .drop-frame rect{stroke:var(--thread);animation:march 1.2s linear infinite}
+@keyframes march{to{stroke-dashoffset:-36}}
+.drop-in{display:grid;justify-items:center;gap:10px}
+.sheet{width:54px;height:66px;color:var(--muted);transition:transform .2s ease-out,color .15s}
+.drop.drag .sheet{color:var(--thread);transform:translateY(-6px) rotate(-4deg)}
+.drop-in b{font:500 19px/1.3 var(--text)}
+.drop-in .or{font-size:14px;color:var(--muted)}
+.drop-in .btn{width:auto;min-width:220px}
+.drop-in small{font:12px/1.4 var(--mono);color:var(--muted)}
+.drop-err{margin:4px 0 0;padding:8px 12px;border-radius:8px;background:var(--wait-bg);color:var(--ink);font-size:15px}
+.unk{max-width:620px;text-align:left;display:grid;gap:12px;animation:rise .3s ease-out both}
+.unk h2{font:600 24px/1.15 var(--display);margin:0}
+.unk p{margin:0}
+.cmd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
+.cmd code{font:600 16px/1.3 var(--mono);flex:1}
+.unk .read{padding:10px 12px;border-left:2px solid var(--line);font-size:14px}
+.unk .read b{display:block;font-weight:600;margin-bottom:2px}
+.row-b{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.samples{margin-top:26px}
+.samples h2,.fmt summary{font:600 13px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.samples>p{margin:0 0 12px;font-size:14px;color:var(--muted)}
+.chips{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.chip{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:12px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg2);cursor:grab;transition:border-color .15s,transform .15s}
+.chip:hover{border-color:var(--muted)}
+.chip:active{cursor:grabbing}
+.chip.lift{transform:rotate(-1deg) scale(.98);border-color:var(--thread)}
+.ico{width:44px;height:54px;border:1.5px solid var(--muted);border-radius:4px 14px 4px 4px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font:600 9px/1.2 var(--mono);letter-spacing:.06em;color:var(--muted);text-transform:uppercase;flex:none}
+.chip-t{min-width:0;display:grid;gap:2px}
+.chip-t b{font:600 16px/1.3 var(--text);overflow-wrap:anywhere}
+.chip-t small{font:12px/1.4 var(--mono);color:var(--muted)}
+.chip-t .what{color:var(--wait)}
+.chip-b{display:flex;gap:8px}
+.fmt{margin-top:18px;border:1px dashed var(--line);border-radius:14px;padding:12px 14px}
+.fmt summary{cursor:pointer;margin:0}
+.fmt pre{margin:10px 0 8px;font:13px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.fmt p{margin:0;font-size:14px;color:var(--muted)}
+.fly{position:fixed;z-index:60;margin:0;transform-origin:0 0;pointer-events:none;background:var(--bg2);box-shadow:0 12px 30px rgba(0,0,0,.3)}
+
+/* P1: три колонки */
+.work{position:relative;max-width:1480px;margin:0 auto;padding:16px 20px 64px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);gap:40px;align-items:start}
+.work.enter .col{animation:settle .2s ease-out backwards}
+.work.enter .c2{animation-delay:60ms}
+.work.enter .c3{animation-delay:120ms}
+.col{min-width:0;position:relative;z-index:2}
+.col>h2{font:600 13px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 12px;display:flex;gap:8px;align-items:center;min-height:32px}
+.col>h2 .n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--muted);font-size:11px;letter-spacing:0}
+.col>h2 .ghost{margin-left:auto}
+body.awaiting .col.c2{z-index:20}
+.col.c3{position:sticky;top:calc(var(--head) + 12px);max-height:calc(100vh - var(--head) - 24px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.hint{margin:0 0 12px;color:var(--muted);font-size:15px}
+.picked{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin:0 0 12px;font-size:14px;background:var(--bg2)}
+.picked .ico{width:34px;height:42px;border-color:var(--thread);border-radius:3px 10px 3px 3px;padding-bottom:4px;font-size:7px;color:var(--thread)}
+.picked span{min-width:0}
+.picked b{overflow-wrap:anywhere}
+.picked small{font:12px/1.4 var(--mono);color:var(--muted)}
+
+/* сообщения файла */
+.msgs{display:grid;gap:10px;margin:0 0 14px}
+.msg{position:relative;margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--bg2);transition:opacity .3s,border-color .3s;overflow:hidden}
+.msg.wait{opacity:.42}
+.msg.now{border-color:var(--thread);border-style:dashed}
+.msg.now::after{content:"";position:absolute;left:0;right:0;top:0;height:40%;background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--thread) 14%,transparent),transparent);animation:scan 1.6s ease-in-out infinite;pointer-events:none}
+@keyframes scan{from{transform:translateY(-100%)}to{transform:translateY(250%)}}
+.msg figcaption{font:12px/1.4 var(--mono);color:var(--muted);margin-bottom:6px;display:flex;flex-wrap:wrap;gap:2px 10px}
+.msg figcaption b{color:var(--ink);font-weight:600}
+.msg figcaption .speech{color:var(--wait)}
+.msg figcaption .k{margin-left:auto}
+.msg blockquote{margin:0;font:italic 400 18px/1.42 var(--serif)}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes settle{from{opacity:.6;transform:translateY(6px)}}
+
+/* маркер */
+mark.hl{color:var(--mark-ink);background:linear-gradient(var(--mark),var(--mark)) no-repeat 0 0/100% 100%;padding:0 .1em;border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+mark.hl.fresh{animation:paint .6s ease-out both}
+mark.hl.dim{background-image:linear-gradient(var(--bg3),var(--bg3));color:var(--muted)}
+mark.hl.on{box-shadow:inset 0 -3px 0 var(--thread)}
+mark.hl.ask{background-image:linear-gradient(var(--wait-bg),var(--wait-bg));color:var(--ink);box-shadow:inset 0 -2px 0 var(--wait)}
+@keyframes paint{from{background-size:0 100%}to{background-size:100% 100%}}
+.num{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--thread);color:#fff;font:600 11px/1 var(--mono);font-style:normal;vertical-align:2px;margin:0 2px}
+[data-theme=dark] .num{color:#1B1F2A}
+.num.grey{background:var(--muted)}
+
+/* нити между колонками */
+.threads{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:3}
+.threads path{fill:none;stroke:var(--thread);stroke-width:2.5;stroke-linecap:round}
+.threads path.draw{animation:draw .8s ease-out both}
+.threads circle{fill:var(--thread)}
+@keyframes draw{from{stroke-dashoffset:var(--len)}to{stroke-dashoffset:0}}
+
+/* конвейер */
+.pipe{border:1px solid var(--line);border-radius:14px;background:var(--bg2);padding:14px 16px 12px;margin:0 0 14px}
+.pipe.await{border-color:var(--wait)}
+.pipe-now{display:block;font:500 16px/1.35 var(--text);margin:0 0 10px;min-height:1.35em}
+.pipe.await .pipe-now{color:var(--wait)}
+.chunks{display:flex;gap:4px;margin:0 0 14px}
+.chunks i{flex:1;height:6px;border-radius:3px;background:var(--line);position:relative;overflow:hidden}
+.chunks i.done{background:var(--thread)}
+.chunks i.now{background:color-mix(in srgb,var(--thread) 35%,transparent)}
+.chunks i.now::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,var(--thread),transparent);animation:sweep 1.2s ease-in-out infinite}
+.chunks i.hold{background:var(--wait)}
+@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.now-msg{margin:0 0 12px;font:italic 400 15px/1.4 var(--serif);color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.stages{list-style:none;margin:0;padding:0}
+.st{position:relative;display:grid;grid-template-columns:20px minmax(0,1fr);gap:0 14px;padding:0 0 14px}
+.st:last-child{padding-bottom:2px}
+.node{position:relative;grid-row:span 2;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);background:var(--bg2);margin-top:1px;transition:background .2s,border-color .2s;z-index:1}
+.st .seg{position:absolute;left:9px;top:23px;bottom:-1px;width:2px;background:var(--line);overflow:hidden}
+.st .seg::after{content:"";position:absolute;inset:0;background:var(--thread);transform:scaleY(0);transform-origin:top;transition:transform .8s ease-out}
+.st.done .seg::after{transform:scaleY(1)}
+.st.now[data-s="2"] .seg::before{content:"";position:absolute;left:0;right:0;height:40%;background:linear-gradient(to bottom,transparent,var(--thread),transparent);animation:glint 1.6s ease-in-out infinite}
+@keyframes glint{from{top:-40%}to{top:100%}}
+.st b{font:500 15px/1.3 var(--text);color:var(--muted);transition:color .2s}
+.st .res{font:12px/1.45 var(--mono);color:var(--muted);opacity:0;transition:opacity .2s;min-height:1.45em}
+.st.now b,.st.fin b{color:var(--ink)}
+.st.now .node{border-color:var(--thread)}
+.st.now .node::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid var(--thread);animation:pulse 1.4s ease-out infinite}
+@keyframes pulse{from{transform:scale(1);opacity:1}to{transform:scale(1.25);opacity:0}}
+.st.done .node{border-color:var(--muted);background:var(--muted)}
+.st.done .node::before{content:"";position:absolute;left:5px;top:2px;width:4px;height:8px;border:solid var(--bg2);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.st.done.found .node{border-color:var(--thread);background:var(--thread)}
+.st.done .res{opacity:1}
+.st.done.found .res{color:var(--ink)}
+.code-line{margin:8px 0 0 34px;font:12px/1.4 var(--mono);color:var(--muted)}
+.legend{margin:6px 0 0 34px;font:12px/1.4 var(--text);color:var(--muted);display:flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:50%;background:var(--thread);flex:none}
+.pipe-done{display:flex;align-items:center;gap:10px;font:500 16px/1.3 var(--text)}
+.pipe-done .node{background:var(--thread);border-color:var(--thread);flex:none}
+
+/* лента результатов */
+.feed{display:grid;gap:10px}
+.feed p{margin:0}
+.item{animation:rise .35s ease-out backwards}
+details.chunk{font-size:14px;color:var(--muted);padding:2px 2px 2px 14px;border-left:2px solid var(--line)}
+details.chunk summary{cursor:pointer}
+details.chunk summary .mono{font-size:12px;margin-right:6px}
+details.chunk ol{margin:6px 0 4px;padding-left:18px}
+details.chunk li{padding:1px 0}
+details.chunk li b{font-weight:500;color:var(--ink)}
+.pkg{position:relative;border:1px solid var(--line);border-radius:14px;background:var(--bg2);padding:14px 14px 12px}
+.pkg.await{border-color:var(--wait);box-shadow:0 0 0 1px var(--wait)}
+.pkg h3{font:600 16px/1.3 var(--text);margin:0 0 10px;padding-right:130px}
+.pkg h3 .mono{font-size:14px}
+.ops{display:grid;gap:8px;margin:0 0 12px}
+.op{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:default}
+.op.on{border-color:var(--thread)}
+.op .num{grid-row:span 5;align-self:start;margin-top:2px}
+.op>:not(.num){grid-column:2}
+.op .f{font-size:13px;color:var(--muted)}
+.op .v{font:500 16px/1.35 var(--mono);font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.op .v s{color:var(--muted);text-decoration-thickness:2px}
+.op .v .arrow{color:var(--muted)}
+.op .v .task{font:500 15px/1.35 var(--text)}
+.op .all{font:11px/1.3 var(--mono);color:var(--muted)}
+.op q{font:italic 400 15px/1.4 var(--serif);quotes:"\201C" "\201D";color:var(--ink)}
+.pkg.rejected .op{opacity:.6}
+.pkg.rejected mark.hl{background-image:linear-gradient(var(--bg3),var(--bg3));color:var(--muted)}
+.pkg.rejected .op.on{border-color:var(--line)}
+.pkg.approved{border-color:var(--ok)}
+.pkg.approved .op.on{border-color:var(--ok)}
+.decide{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.decide-slot:not(:empty){margin-top:10px}
+.decide .why{grid-column:1/-1;margin:0;font-size:14px}
+.decide .btn:disabled{opacity:1;background:transparent;border:2px dashed var(--line);color:var(--muted)}
+.decide .off{grid-column:1/-1;margin:0;font-size:13px;color:var(--muted)}
+.note{margin:10px 0 0;font-size:14px;padding:8px 10px;border-radius:8px;background:var(--wait-bg)}
+.after{margin:8px 0 0;font-size:14px;color:var(--muted)}
+.stamp{position:absolute;right:12px;top:10px;z-index:4;font:700 14px/1 var(--mono);letter-spacing:.12em;color:var(--thread);border:3.5px solid var(--thread);border-radius:6px;padding:7px 9px 6px;background:var(--bg2);transform:rotate(-7deg);animation:stamp .18s ease-out both}
+.stamp.ok{color:var(--ok);border-color:var(--ok)}
+@keyframes stamp{from{transform:scale(1.3) rotate(-8deg);opacity:0}to{transform:scale(1) rotate(-7deg);opacity:1}}
+.ask{border:1px solid var(--wait);border-radius:14px;background:var(--bg2);padding:14px}
+.flag{display:inline-block;font:600 11px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:#1B1F2A;background:var(--wait);border-radius:4px;padding:4px 6px;margin-bottom:10px}
+[data-theme=light] .flag{color:#fff}
+.ask .who{font:12px/1.4 var(--mono);color:var(--muted);margin:0 0 4px}
+.ask blockquote{margin:0 0 10px;font:italic 400 16px/1.4 var(--serif)}
+.ask p{margin:0;font:500 16px/1.45 var(--text)}
+details.dev{margin-top:8px;font:12px/1.4 var(--mono);color:var(--muted)}
+details.dev summary{cursor:pointer}
+details.dev p{margin:4px 0 0;font:inherit}
+.offer{border:1px solid var(--ok);border-radius:14px;padding:12px 14px}
+.offer p{margin:0 0 10px;font-size:15px}
+.offer .why{margin:8px 0 0;font-size:13px;color:var(--muted)}
+.qa{border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:14px}
+.qa p{margin:0}
+.qa p+p{margin-top:6px}
+.quiet{font-size:14px;color:var(--muted);padding:2px 2px 2px 14px;border-left:2px solid var(--line)}
+.fin{border-top:2px solid var(--thread);padding:14px 2px 0;margin-top:4px}
+.fin b{display:block;font:600 18px/1.35 var(--text);margin-bottom:6px}
+.fin p{margin:0 0 6px;font-size:14px}
+.done-b{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.done-b .btn{font-size:15px;min-height:48px}
+.fin details{margin-top:8px;font-size:13px;color:var(--muted)}
+.fin summary{cursor:pointer}
+.fin ul{margin:6px 0 0;padding-left:18px}
+
+/* карточка CRM */
+.crm-note{margin:0 0 12px;font-size:14px;color:var(--muted)}
+.crm .few{margin:6px 16px 0;font-size:13px;color:var(--muted)}
+#card{scroll-margin-top:calc(var(--head) + 12px)}
+.crm{position:relative;border:1px solid var(--line);border-radius:14px;background:var(--bg2);padding:2px 0 8px}
+.crm>header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:12px 16px 10px;border-bottom:1px solid var(--line)}
+.crm>header b{font:600 16px/1.2 var(--mono)}
+.rev{margin-left:auto;font:600 12px/1 var(--mono);height:24px;padding:0 8px;border-radius:12px;border:1px solid var(--line);color:var(--muted);display:inline-flex;gap:.5em;align-items:center}
+.rev.bump{color:var(--ok);border-color:var(--ok)}
+.flip{display:inline-block;height:1em;line-height:1;overflow:hidden;vertical-align:top}
+.flip-in{display:block;animation:flip .25s ease-out .1s forwards}
+.flip-in span{display:block;height:1em}
+@keyframes flip{to{transform:translateY(-1em)}}
+.crm dl{margin:4px 0 0}
+.row{display:grid;grid-template-columns:minmax(6.5em,1fr) minmax(0,auto);align-items:center;gap:8px;padding:5px 10px;margin:1px 6px;border-radius:8px}
+.row dt{color:var(--muted);font-size:14px}
+.row dd{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:2px 8px;font:500 15px/1.3 var(--mono);font-variant-numeric:tabular-nums;text-align:right}
+.row.pending{outline:2px dashed var(--wait);outline-offset:-2px;background:var(--wait-bg)}
+.row.ok{background:var(--ok-bg)}
+.row.flash,.tasks li.flash{animation:flash .6s ease-out}
+@keyframes flash{from{background:color-mix(in srgb,var(--ok) 45%,transparent)}}
+.row .was{font-size:12px;color:var(--muted)}
+.row .was s{text-decoration-thickness:2px}
+.row .will{font-size:12px;color:var(--wait)}
+.crm h4,.hist h4{font:600 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:12px 16px 6px}
+.tasks{list-style:none;margin:0;padding:0}
+.tasks li{margin:1px 6px;padding:7px 10px;border-radius:8px;font-size:14px}
+.tasks li.pending{outline:2px dashed var(--wait);outline-offset:-2px;background:var(--wait-bg)}
+.tasks li.ok{background:var(--ok-bg)}
+.tasks li.gone{color:var(--muted)}
+.tasks li small{display:block;font:12px/1.4 var(--mono);color:var(--muted)}
+.tasks .empty{color:var(--muted)}
+.hist{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:2px 0 10px}
+.hist ol{list-style:none;margin:0;padding:0 16px;font-size:14px}
+.hist li{padding:3px 0}
+.hist li .mono{font-size:12px;color:var(--muted);margin-right:6px}
+.hist .can{margin:8px 16px 0;font-size:13px;color:var(--muted)}
+.undo{margin:10px 16px 0}
+.undo p{margin:6px 0 0;font-size:13px;color:var(--muted)}
+
+/* сводка */
+.sum{max-width:820px;margin:0 auto;padding:18px 20px 64px}
+.sum h2{font:600 clamp(26px,4vw,38px)/1.1 var(--display);margin:0 0 6px}
+.sum .sub{margin:0 0 6px;color:var(--muted)}
+.sum .askline{margin:0 0 18px;font-size:14px;color:var(--muted)}
+.blocks{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.block{border:1px solid var(--line);border-radius:14px;background:var(--bg2);padding:12px 14px}
+.block.hot{border-color:var(--thread)}
+.block h3{font:600 12px/1.2 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 8px;display:flex;justify-content:space-between}
+.block.hot h3{color:var(--thread)}
+.block ul{list-style:none;margin:0;padding:0}
+.block li{padding:6px 0;border-top:1px solid var(--line)}
+.block li:first-child{border-top:0}
+.block li b{font-weight:500}
+.block li small{display:block;font:12px/1.4 var(--mono);color:var(--muted)}
+details.out{margin-top:12px;border:1px dashed var(--line);border-radius:14px;padding:10px 14px}
+details.out summary{cursor:pointer;font-weight:500}
+details.out li{padding:4px 0}
+.by{margin-top:14px;font-size:13px;color:var(--muted)}
+
+/* цифры */
+dialog{max-width:620px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:16px;background:var(--bg2);color:var(--ink);padding:22px 22px 18px}
+dialog::backdrop{background:rgba(5,9,18,.6)}
+dialog h2{font:600 26px/1.1 var(--display);margin:0 0 4px}
+dialog .sub{margin:0 0 14px;font-size:13px;color:var(--muted)}
+.nums{list-style:none;margin:0 0 14px;padding:0}
+.nums li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:10px 0;border-top:1px solid var(--line);align-items:baseline}
+.nums li span{font-size:15px}
+.nums li b{font:600 17px/1.2 var(--mono);text-align:right;white-space:nowrap}
+.nums li small{grid-column:1/-1;font:12px/1.3 var(--mono);color:var(--muted)}
+.nums li.big b{font-size:26px;color:var(--thread)}
+dialog .row2{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+
+/* живой режим: выбор карточки, таймер вызова модели, скелет карточки */
+.mode.live b{color:var(--ok);border-color:var(--ok)}
+.case-pick{display:grid;gap:6px;margin:0 0 14px;font-size:14px;color:var(--muted)}
+.case-pick select{min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg2);color:var(--ink);font:500 16px/1.2 var(--text)}
+.case-pick small{font:12px/1.4 var(--mono)}
+.live .chip-t .what{display:none}
+.st.now .res.tick{opacity:1;color:var(--ink)}
+.eta{grid-column:2;position:relative;height:4px;margin:6px 0 2px;border-radius:2px;background:var(--line);overflow:hidden}
+.eta i{position:absolute;left:0;top:0;bottom:0;background:var(--thread);border-radius:2px;transition:width .25s linear}
+.eta em{position:absolute;top:0;bottom:0;width:2px;background:var(--muted)}
+.eta.slow i{background:var(--wait)}
+.skel{display:grid;gap:10px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--bg2)}
+.skel i{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--bg3) 25%,var(--line) 50%,var(--bg3) 75%) 0 0/300% 100%;animation:shimmer 1.4s ease-in-out infinite}
+.skel i:nth-child(2n){width:70%}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
+.err{border:1px solid var(--thread);border-radius:14px;padding:12px 14px;font-size:15px}
+
+/* модель в браузере: блок с согласием, загрузка в четыре этапа, нить от HF Hub к карточке, "думание" */
+.model{display:grid;gap:10px;margin:0 0 18px;padding:16px 18px;border:1.5px solid var(--thread);border-radius:16px;background:var(--bg2)}
+.model h2{font:600 24px/1.15 var(--display);margin:0}
+.model p{margin:0}
+.model-k{font-size:11px;letter-spacing:.06em;color:var(--thread);text-transform:uppercase}
+.model-k .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin:0 4px 1px 6px}
+.model .row-b{align-items:center}
+.model-warn{color:var(--wait);font-size:14px}
+.model-replay{display:flex;gap:8px;align-items:center;font-size:14px}
+.load-steps{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px;color:var(--muted)}
+.load-steps li.now,.load-steps li.done{color:var(--ink)}
+.load-steps li.done .mono{color:var(--ok)}
+.load-steps li.now .mono{color:var(--thread)}
+.load-steps small{margin-left:8px;font:12px/1.4 var(--mono);color:var(--muted)}
+.load-thread{width:100%;height:auto;overflow:visible}
+.load-thread text{font-size:13px;fill:var(--muted)}
+.load-thread .base{stroke:var(--line);stroke-width:2;fill:none}
+.load-thread .run{stroke:var(--thread);stroke-width:3;fill:none;stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset .12s ease-out}
+.load-thread .knots circle{fill:var(--bg2);stroke:var(--muted);stroke-width:1.2}
+.load-thread .knots circle.tied{fill:var(--thread);stroke:var(--thread)}
+.load-thread rect{fill:none;stroke:var(--muted);stroke-width:1.5}
+.load-thread.stitch .run{stroke-dasharray:.06 .02;animation:stitch 1.2s linear infinite}
+@keyframes stitch{to{stroke-dashoffset:-.08}}
+.load-num{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin:0}
+.load-num b{font:600 clamp(32px,6vw,56px)/1 var(--mono);font-variant-numeric:tabular-nums}
+.load-num span{font-size:14px;color:var(--muted)}
+.load-text{font:12px/1.4 var(--mono);color:var(--muted);min-height:1.4em}
+.think{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:6px}
+.think .needle{position:relative;flex:1 1 100%;height:6px}
+.think .needle i{position:absolute;left:0;top:2px;height:2px;width:100%;background:var(--thread);transition:width .1s linear}
+.think.writing .needle i{background:repeating-linear-gradient(90deg,var(--thread) 0 6px,transparent 6px 9px)}
+.think:not(.writing) .needle i{animation:taut 1.4s ease-in-out infinite alternate}
+@keyframes taut{from{opacity:.35}to{opacity:1}}
+.think small{font:12px/1.4 var(--mono);color:var(--ink)}
+
+/* "Без анимации" и prefers-reduced-motion: скрипт ставит класс still. Тексты, таймер и итоги остаются,
+   нить, маркер и штамп появляются сразу в конечном виде */
+.still *,.still *::before,.still *::after{animation:none!important;transition:none!important}
+.still .flip-in{transform:translateY(-1em)}
+.still .msg.now::after,.still .chunks i.now::after,.still .st .seg::before,.still .st.now .node::after{display:none}
+
+@media (max-width:1100px){
+  .work{gap:24px}
+}
+@media (max-width:819px){
+  .top-in{flex-wrap:wrap;height:auto;padding:8px 14px 0;gap:0 8px}
+  .brand{font-size:17px;padding:8px 0}
+  .top-r{order:2}
+  .tabs{order:3;width:100%;height:44px}
+  .tab{flex:1;padding:0 6px}
+  .mode{padding:10px 14px 0}
+  .lead{padding:14px 14px 0}
+  .up{padding:18px 14px 48px;display:flex;flex-direction:column}
+  .up>h1,.up>.up-sub{order:0}
+  .up>.samples{order:1;margin:0 0 18px}
+  .up>.case-pick,.up>.drop{order:2}
+  .up>.fmt{order:3}
+  .drop{min-height:0;padding:18px 16px}
+  .col>h2 .n{display:none}
+  .chip{grid-template-columns:36px minmax(0,1fr);padding:12px}
+  .chip .ico{width:36px;height:44px}
+  .chip-b{grid-column:1/-1}
+  .chip-b>*{flex:1}
+  .row-b,.done-b{grid-template-columns:1fr}
+  .work{grid-template-columns:1fr;padding:14px 14px 96px;gap:28px}
+  .c2{order:1}.c3{order:2}.c1{order:3}
+  .col.c3{position:static;max-height:none;overflow:visible}
+  .threads{display:none}
+  .now-msg{display:-webkit-box}
+  .pkg h3{padding-right:0}
+  .stamp{top:-14px}
+  .decide.await{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:10px 14px max(10px,env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(0,0,0,.25)}
+  .blocks{grid-template-columns:1fr}
+  .sum{padding:14px 14px 48px}
+}
+@media (min-width:820px){
+  .now-msg{display:none}
+}
+/* сенсорный экран: перетаскивать некуда, зона сжимается до кнопки */
+@media (hover:none) and (pointer:coarse){
+  .drop .sheet,.drop-in>b,.drop-in .or{display:none}
+  .drop{min-height:0}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <p class="brand">СнабКонтур</p>
+    <nav class="tabs" role="tablist" aria-label="Разделы">
+      <button class="tab" role="tab" id="tab-work" aria-selected="true" aria-controls="view-work">Разбор</button>
+      <button class="tab" role="tab" id="tab-sum" aria-selected="false" aria-controls="view-sum">Утренняя сводка</button>
+    </nav>
+    <div class="top-r">
+      <button class="link" id="open-nums" type="button">Цифры</button>
+      <button class="ghost" id="theme" type="button"></button>
+    </div>
+  </div>
+</header>
+<p class="mode" id="mode"><b>Онлайн-демо</b><span>Модели здесь нет. Показываем, как система разобрала эти примеры на проверке, показ ускорен; цитаты и цифры настоящие</span></p>
+
+<main id="view-work" role="tabpanel" aria-labelledby="tab-work">
+  <section id="upload" class="up" aria-labelledby="up-h">
+    <h1 id="up-h">Загрузите переписку или расшифровку звонка</h1>
+    <p class="up-sub">СнабКонтур найдет договоренности, предложит правки карточки закупки с дословными цитатами, а вы подтвердите или отклоните каждую. В CRM пишет код и только после вашего решения</p>
+    <section class="model" id="model" aria-labelledby="model-h" hidden></section>
+    <label class="case-pick" id="case-pick" hidden>Карточка, к которой относится файл
+      <select id="case"></select>
+      <small>Пример выбирает свою карточку сам, другой файл – по номеру закупки в тексте, если он есть</small>
+    </label>
+    <div class="drop" id="drop">
+      <svg class="drop-frame" aria-hidden="true"><rect/></svg>
+      <div class="drop-in" id="drop-in">
+        <svg class="sheet" viewBox="0 0 54 66" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <path d="M3 3h33l15 15v45H3z"/><path d="M36 3v15h15"/><path d="M12 30h30M12 39h30M12 48h20" stroke-linecap="round"/>
+        </svg>
+        <b>Перетащите файл .txt сюда</b>
+        <span class="or">или</span>
+        <button class="btn btn-main" id="pick" type="button">Выбрать файл</button>
+        <input id="file" type="file" accept=".txt,text/plain" hidden>
+        <small>До 64 КБ, текст в UTF-8</small>
+        <p class="drop-err" id="drop-err" role="alert" hidden></p>
+      </div>
+      <div class="unk" id="unknown" hidden></div>
+    </div>
+    <section class="samples" aria-labelledby="samples-h">
+      <h2 id="samples-h">Примеры файлов</h2>
+      <p id="samples-sub">Нажмите «Разобрать» или скачайте пример и перетащите его сюда. Измененный файл онлайн не разобрать: его разбирает живой режим</p>
+      <ul class="chips" id="samples"></ul>
+    </section>
+    <details class="fmt">
+      <summary>Формат файла</summary>
+      <pre>[25.11.2026 14:20] Марина: текст
+[25.11.2026] Марина: текст
+Марина: текст
+[17.11.2026 09:05] SPEAKER_02 (звонок): текст
+Автор не указан: текст</pre>
+      <p>Строка с # в начале – заголовок файла. Без такой разметки каждый абзац считается отдельным сообщением без автора</p>
+    </details>
+  </section>
+
+  <section id="panel" class="work" hidden>
+    <section class="col c1" aria-labelledby="h1">
+      <h2 id="h1"><span class="n">1</span>Файл</h2>
+      <div id="file-head"></div>
+      <div class="msgs" id="msgs"></div>
+      <div id="src-foot"></div>
+    </section>
+    <section class="col c2" aria-labelledby="h2">
+      <h2 id="h2"><span class="n">2</span>Разбор<button class="ghost sm" id="still" type="button" aria-pressed="false">Без анимации</button></h2>
+      <div id="pipe" class="pipe"></div>
+      <div id="feed" class="feed"></div>
+    </section>
+    <section class="col c3" aria-labelledby="h3">
+      <h2 id="h3"><span class="n">3</span>Карточка в CRM</h2>
+      <p class="crm-note">CRM – система, где отдел закупок хранит карточки: поставщик, цена, срок, задачи. СнабКонтур пишет в нее только после вашего подтверждения</p>
+      <div id="card"></div>
+    </section>
+  </section>
+</main>
+
+<section class="lead" id="who-sum" hidden><p><b>Вы руководитель.</b> Спросите в чате, что на сегодня, и увидите сводку по карточкам CRM: просрочка, ближайшие два дня, поставки. Сводку собирает код, без модели</p></section>
+<main id="view-sum" class="sum" role="tabpanel" aria-labelledby="tab-sum" hidden></main>
+
+<dialog id="nums" aria-labelledby="nums-h"></dialog>
+
+<script src="data.js"></script>
+<script>
+"use strict";
+const D = window.SNAB_DATA;
+const CASES = D.cases.filter((c) => c.category !== "summary");
+const SUMMARY = D.cases.find((c) => c.category === "summary");
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const narrow = matchMedia("(max-width: 819px)");
+const MAX_BYTES = 64 * 1024;
+// Темп показа стадий фиксированный: это темп проигрывания записи, а не скорость системы.
+// Записанное время шага и вызова модели показано текстом. Кусок без правок и вопросов идет 1,2 с целиком
+const STAGE_MS = [300, 900, 300, 300, 300, 300];
+const QUIET_STAGE_MS = [150, 450, 150, 150, 150, 150];
+const GAP_MS = 450;
+const LEAVE_MS = 280;
+const FLY_MS = 320;
+const STAGES = ["Чтение файла", "Извлечение фактов моделью", "Проверка цитат", "Проверка полномочий", "Сведение с карточкой", "Правки готовы"];
+const SAMPLE_TYPE = "text/x-snab-sample";
+const LIVE_COMMAND = "make demo-live";
+const LIVE_URL = "http://localhost:8765";
+// Живой режим: страницу отдает snab/demo_server.py; на Hugging Face и с file:// ручки api/health нет
+const HEALTH_TIMEOUT_MS = 1500;
+const LIVE_STAGE_MS = 280;
+const IDLE_STATUSES = ["awaiting_decision", "done"];
+let LIVE = null;
+// Модель в браузере (browser/boot.js): регистрирует себя, когда WebGPU и изоляция страницы есть
+let BROWSER = null;
+window.registerSnabBrowser = (api) => { BROWSER = api; };
+
+/* ---------- тексты и форматирование ---------- */
+const FIELDS = [
+  ["title", "Позиция"], ["supplier", "Поставщик"], ["unit_price", "Цена за штуку"], ["quantity", "Количество"],
+  ["total_amount", "Сумма"], ["budget", "Лимит"], ["prepayment_percent", "Аванс"], ["delivery_date", "Срок поставки"],
+  ["delivered_quantity", "Поставлено"], ["status", "Статус"],
+];
+// Поля, которых нет в карточках примеров, но которые может предложить система в живом режиме
+const LABEL = {...Object.fromEntries(FIELDS), currency: "Валюта", unit: "Единица", vat_rate: "НДС", price_includes_vat: "Цена с НДС", delivery_cost: "Доставка", shipment_date: "Дата отгрузки"};
+const MONEY = new Set(["unit_price", "total_amount", "budget", "delivery_cost"]);
+const CURRENCY = {RUB: "₽", EUR: "€", USD: "$"};
+const STATUS = {ordered: "заказано", partially_delivered: "поставлено частично"};
+const TASK_STATUS = {open: "открыта", done: "закрыта", cancelled: "отменена"};
+const MODALITY = {chat: "чат", speech_text: "расшифровка звонка", meeting_transcript: "расшифровка встречи", email: "письмо", document_text: "документ"};
+const SHORT_TYPE = {chat: "чат", speech_text: "звонок", meeting_transcript: "встреча", email: "письмо", document_text: "документ"};
+const MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+const ACTION = {approve: "Подтвердить", reject: "Отклонить"};
+const UNDO_NOTE = "Откат в этом примере не записан: демо повторяет прогон без отката.";
+const STOP = {timeout: "лимит времени шага", budget_exhausted: "кончился бюджет шага", invalid_output: "ответ модели не разобран", tool_error: "ошибка инструмента"};
+const EXTRACT_ERROR = {timeout: "лимит времени вызова", reply_truncated: "ответ обрезан по лимиту токенов", context_overflow: "кусок не влез в окно модели"};
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[ch]));
+function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
+// Неразрывный пробел: число не отрывается от слова и знака валюты при переносе
+const NBSP = "\u00A0";
+const count = (n, one, few, many) => `${n}${NBSP}${plural(n, one, few, many)}`;
+function fmtDate(iso, year = true) {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return `${d} ${MONTHS[m - 1]}${year ? ` ${y}` : ""}`;
+}
+// Время показываем, только если в файле оно разное: одинаковое у всех сообщений ничего не говорит
+const fmtTime = (iso) => (S.showTime ? `${fmtDate(iso, false)}, ${iso.slice(11, 16)}` : fmtDate(iso, false));
+const fmtNum = (v) => Number(v).toLocaleString("ru-RU", {maximumFractionDigits: 2});
+const fmtSec = (ms) => (ms / 1000).toLocaleString("ru-RU", {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const fmtMs = (ms) => ms.toLocaleString("ru-RU", {maximumFractionDigits: 1});
+const fmtSize = (bytes) => `${(bytes / 1024).toLocaleString("ru-RU", {minimumFractionDigits: 1, maximumFractionDigits: 1})} КБ`;
+function fmtField(field, value, currency) {
+  if (value === null || value === undefined) return "не указано";
+  if (MONEY.has(field)) return `${fmtNum(value)}${NBSP}${CURRENCY[currency] ?? currency ?? ""}`.trim();
+  if (field === "quantity" || field === "delivered_quantity") return `${fmtNum(value)}${NBSP}шт`;
+  if (field === "prepayment_percent") return `${value}%`;
+  if (field === "delivery_date" || field === "shipment_date") return fmtDate(value);
+  if (field === "status") return STATUS[value] ?? value;
+  return String(value);
+}
+const taskLine = (t) => `${esc(t.title)} – ${esc(t.owner ?? "без исполнителя")}${t.due_date ? `, до ${fmtDate(t.due_date)}` : ""}`;
+const purchaseOf = (card) => Object.keys(card.purchases)[0];
+// Метка диаризации вроде SPEAKER_02 закупщику ничего не говорит: показываем номер голоса
+const speakerName = (id) => id?.match(/^SPEAKER_(\d+)$/) ? `Голос ${Number(id.slice(8))} (не опознан)` : id;
+const authorOf = (e) => e.author ?? speakerName(e.speaker_id) ?? null;
+const utf8Length = (text) => new TextEncoder().encode(text).length;
+// Код закупки не рвется по дефису: P-T714 -> P‑T714 с неразрывным дефисом, только для показа
+const nbCode = (s) => String(s).replace(/\b([A-Z]+)-([A-Z]*\d+)/g, "$1\u2011$2");
+const PURCHASE_RE = /\bP-T\d+\b/g;
+// Единица разбора: если каждый кусок – одно сообщение, закупщику говорим "сообщение"
+const UNIT = {msg: ["сообщение", "сообщения", "сообщений"], chunk: ["кусок", "куска", "кусков"]};
+const unitCount = (n) => count(n, ...UNIT[S.unit]);
+const unitTitle = () => (S.unit === "msg" ? "Сообщение" : "Кусок");
+const unitDative = () => (S.unit === "msg" ? "сообщению" : "куску");
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/* ---------- нормализация и хэш: те же правила, что normalize_text в demo/build.py ---------- */
+function normalizeText(text) {
+  const lines = text.replace(/^﻿/, "").replace(/\r\n?/g, "\n").normalize("NFC").split("\n")
+    .map((line) => line.replace(/[ \t]+$/, ""));
+  while (lines.length && !lines[0]) lines.shift();
+  while (lines.length && !lines.at(-1)) lines.pop();
+  return lines.join("\n");
+}
+// crypto.subtle есть только в защищенном контексте; на http без TLS считаем сами
+function sha256Js(bytes) {
+  const K = [], H = [];
+  for (let n = 2, found = 0; found < 64; n++) {
+    let prime = true;
+    for (let d = 2; d * d <= n; d++) if (n % d === 0) { prime = false; break; }
+    if (!prime) continue;
+    if (found < 8) H[found] = (Math.pow(n, 1 / 2) * 2 ** 32) | 0;
+    K[found++] = (Math.pow(n, 1 / 3) * 2 ** 32) | 0;
+  }
+  const total = ((bytes.length + 9 + 63) >> 6) << 6;
+  const buf = new Uint8Array(total);
+  buf.set(bytes);
+  buf[bytes.length] = 0x80;
+  const view = new DataView(buf.buffer);
+  view.setUint32(total - 8, Math.floor(bytes.length / 2 ** 29));
+  view.setUint32(total - 4, (bytes.length * 8) >>> 0);
+  const w = new Int32Array(64), h = H.slice();
+  const rot = (x, r) => (x >>> r) | (x << (32 - r));
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getInt32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rot(w[i - 15], 7) ^ rot(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rot(w[i - 2], 17) ^ rot(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+    }
+    let [a, b, c, d, e, f, g, k] = h;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (k + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+      const t2 = ((rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      k = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    [a, b, c, d, e, f, g, k].forEach((x, i) => { h[i] = (h[i] + x) | 0; });
+  }
+  return h.map((x) => (x >>> 0).toString(16).padStart(8, "0")).join("");
+}
+async function sha256Hex(text) {
+  const bytes = new TextEncoder().encode(text);
+  if (!globalThis.crypto?.subtle) return sha256Js(bytes);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return [...digest].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/* ---------- предпросмотр чужого файла: правила формата, как у парсера живого режима ---------- */
+const LINE_RE = /^(?:\[(?:\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2})(?: \d{2}:\d{2})?\]\s*)?([^\s:.\d][^:.]{0,39}):\s+(.*)$/;
+function parseText(text) {
+  const lines = text.split("\n").filter((line) => !line.startsWith("#"));
+  if (!lines.some((line) => LINE_RE.test(line))) {
+    return lines.join("\n").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => ({author: null, text: p}));
+  }
+  const events = [];
+  for (const line of lines) {
+    const m = line.match(LINE_RE);
+    if (m) {
+      const name = m[1].trim().replace(/ \(звонок\)$/, "");
+      const author = name === "Автор не указан" ? null : name;
+      events.push({author, text: m[2]});
+    } else if (line.trim() && events.length) events.at(-1).text += `\n${line}`;
+    else if (line.trim()) events.push({author: null, text: line});
+  }
+  return events;
+}
+
+/* ---------- состояние ---------- */
+const S = {view: "work", screen: "upload", ci: 0, phase: "idle", si: 0, run: 0, autoUntil: -1, freeze: null, file: null};
+let stillPref = false;
+const isStill = () => stillPref || reduced.matches;
+function applyStill() {
+  document.documentElement.classList.toggle("still", isStill());
+  $("#still").setAttribute("aria-pressed", isStill());
+}
+
+function resetCase() {
+  const c = CASES[S.ci];
+  resetState(c.initial, c.steps.flatMap((st) => st.events ?? []), episodes(c).every((st) => st.events.length === 1) ? "msg" : "chunk");
+  S.run += 1;
+}
+function resetState(initial, events, unit) {
+  Object.assign(S, {
+    unit, showTime: new Set(events.map((e) => e.occurred_at?.slice(11, 16))).size > 1, undoNote: false,
+    si: 0, card: initial, shownEvents: events, done: new Set(), nowEvent: null,
+    rowSeq: 0, rows: {}, active: null, pkgEl: null, pending: null, fresh: new Set(), askEvents: new Set(),
+    approvedPkg: null, written: 0, marks: {}, taskMarks: [], revs: [{rev: initial.purchases[purchaseOf(initial)].revision, text: "исходная карточка"}],
+    doneShown: false, revUp: false, undone: false, followCard: false, openAsks: [], rejectedVals: {},
+  });
+}
+
+/* ---------- P0: загрузка ---------- */
+function caseMeta(c) {
+  const events = c.steps.flatMap((st) => st.events ?? []);
+  const days = [...new Set(events.map((e) => e.occurred_at.slice(0, 10)))].sort();
+  const first = days[0], last = days.at(-1);
+  const sameMonth = first.slice(0, 7) === last.slice(0, 7);
+  const dates = first === last ? fmtDate(first)
+    : sameMonth ? `${Number(first.slice(8))}–${fmtDate(last)}` : `${fmtDate(first, false)} – ${fmtDate(last)}`;
+  const types = [...new Set(events.map((e) => SHORT_TYPE[e.modality] ?? e.modality))];
+  return {dates, typeText: types.join(" и ")};
+}
+// Что будет в примере, по шагам записи: вопрос закупщику и решения закупщика по порядку
+const CHIP_ACT = {approve: "подтверждает правки", reject: "отклоняет правки", undo: "откатывает запись"};
+function caseWhat(c) {
+  const acts = c.steps.filter((st) => CHIP_ACT[st.kind]).map((st) => CHIP_ACT[st.kind]);
+  const parts = [
+    c.steps.some((st) => st.issues?.length) && "СнабКонтур задаст вопрос",
+    acts.length && `закупщик ${acts.map((a, i) => (i ? a.replace(/^(\S+)/, "затем $1") : a)).join(", ")}`,
+  ].filter(Boolean);
+  return parts.join("; ");
+}
+function chipHtml(c) {
+  const m = caseMeta(c), what = caseWhat(c), n = c.sample.messages;
+  return `<li class="chip" draggable="true" data-chip="${esc(c.id)}">
+    <span class="ico" aria-hidden="true">txt</span>
+    <span class="chip-t"><b>${esc(nbCode(c.sample.download_name))}</b>
+      <small>${count(n, "сообщение", "сообщения", "сообщений")}, ${esc(m.dates)} · ${esc(m.typeText)}</small>
+      ${what ? `<small class="what">В примере: ${esc(what)}</small>` : ""}</span>
+    <span class="chip-b"><button class="btn-s" type="button" data-parse="${esc(c.id)}">Разобрать</button>
+      <a class="btn-s line" href="${esc(c.sample.file)}" download="${esc(c.sample.download_name)}">Скачать</a></span></li>`;
+}
+function renderUpload() {
+  $("#samples").innerHTML = CASES.filter((c) => c.sample).map(chipHtml).join("");
+}
+function resetDrop() {
+  $("#drop-in").hidden = false;
+  $("#unknown").hidden = true;
+  $("#drop-err").hidden = true;
+  $("#drop").classList.remove("drag");
+}
+function showDropError(text) {
+  resetDrop();
+  $("#drop-err").textContent = text;
+  $("#drop-err").hidden = false;
+}
+// Измененный пример: больше половины строк совпадает со строками одного из примеров
+function nearSample(text) {
+  const lines = text.split("\n").filter((line) => line.trim());
+  const share = (c) => {
+    const own = new Set(normalizeText(c.sample.text).split("\n"));
+    return lines.filter((line) => own.has(line)).length / Math.max(lines.length, own.size);
+  };
+  return CASES.filter((c) => c.sample).find((c) => share(c) >= 0.5);
+}
+function showUnknown(text, name) {
+  const near = nearSample(text);
+  const events = parseText(text);
+  const lines = text.split("\n").length;
+  const authors = [...new Set(events.map((e) => e.author).filter(Boolean))];
+  resetDrop();
+  $("#drop-in").hidden = true;
+  const box = $("#unknown");
+  box.hidden = false;
+  // Модель в браузере можно загрузить: тогда этот файл разберет она
+  const model = !$("#model").hidden;
+  const nearName = near && near.sample.download_name.replace(/\.txt$/, "");
+  box.innerHTML = `<h2>${near ? `Похоже на пример «${esc(nbCode(nearName))}», но текст изменен` : "Этот файл здесь не разобрать"}</h2>
+    <p>${near ? "Онлайн-демо работает без модели и разбирает только исходные примеры. Измененный файл разбирает локальная модель в живом режиме на ноутбуке"
+      : "Онлайн-демо работает без модели: разобрать можно примеры. Свой файл разбирает локальная модель в живом режиме на ноутбуке"}</p>
+    ${model ? `<button class="btn btn-main" type="button" data-model-load="main">Разобрать моделью в браузере</button><p class="muted">или локально:</p>` : ""}
+    <div class="cmd"><code>${LIVE_COMMAND}</code><button class="ghost" type="button" data-copy="${LIVE_COMMAND}">Скопировать</button></div>
+    <p class="muted">откроется ${LIVE_URL}</p>
+    <div class="read"><b>Что мы прочитали в «${esc(name)}»</b>${count(lines, "строка", "строки", "строк")}, ${count(events.length, "сообщение", "сообщения", "сообщений")}${authors.length ? `, ${plural(authors.length, "автор", "авторы", "авторы")}: ${esc(authors.join(", "))}` : ", авторы не указаны"}. Это предпросмотр по правилам формата, а не разбор</div>
+    <div class="row-b">${near ? `<button class="btn btn-main" type="button" data-parse="${esc(near.id)}">Разобрать исходный пример</button>`
+      : `<button class="btn btn-main" type="button" data-take-sample>Взять пример</button>`}
+      <button class="btn btn-line" type="button" data-pick-file>Выбрать другой файл</button></div>`;
+}
+async function readFile(file, srcEl) {
+  if (!/\.txt$/i.test(file.name) && file.type !== "text/plain") return showDropError("Принимаем только .txt");
+  if (file.size > MAX_BYTES) return showDropError("Файл больше 64 КБ");
+  let text;
+  try {
+    text = new TextDecoder("utf-8", {fatal: true}).decode(await file.arrayBuffer());
+  } catch {
+    return showDropError("Файл не в UTF-8");
+  }
+  return acceptText(text, {name: file.name, size: file.size}, srcEl);
+}
+// Пример и загруженный файл идут одним путем: нормализация, хэш, сверка с хэшами примеров из data.js
+async function acceptText(text, file, srcEl) {
+  const norm = normalizeText(text);
+  if (!norm) return showDropError("В файле нет текста");
+  const hash = await sha256Hex(norm);
+  const ci = CASES.findIndex((c) => c.sample?.sha256 === hash);
+  // В живом режиме любой файл идет в систему; пример сам выбирает свою карточку, чужой файл – по номеру закупки в тексте
+  // С моделью в браузере пример можно показать и по записи прогона: переключатель в блоке модели
+  const replaySample = ci >= 0 && document.body.dataset.replaySamples === "1";
+  if (LIVE && !replaySample) {
+    const pick = ci >= 0 ? {id: CASES[ci].id} : liveCaseFor(norm);
+    if (pick.id !== $("#case").value && ci < 0) $("#case").value = pick.id;
+    return startLive(norm, {...file, note: pick.note}, pick.id, srcEl);
+  }
+  if (ci < 0) return showUnknown(norm, file.name);
+  return openCase(ci, file, srcEl);
+}
+// Номер закупки в тексте выбирает карточку; если такой карточки нет, остается выбранная, и это видно в шапке файла
+function liveCaseFor(text) {
+  const chosen = $("#case").value;
+  const codes = [...new Set(text.match(PURCHASE_RE) ?? [])];
+  const known = codes.map((code) => LIVE.cases.find((c) => c.purchase_ids.includes(code))).filter(Boolean);
+  const ids = [...new Set(known.map((c) => c.id))];
+  if (ids.length === 1) return {id: ids[0], note: ids[0] === chosen ? "" : `карточка выбрана по номеру ${codes.join(", ")} в тексте`};
+  const label = LIVE.cases.find((c) => c.id === chosen)?.purchase_ids.join(", ");
+  if (codes.length && !ids.includes(chosen)) return {id: chosen, note: `в файле упомянута ${codes.join(", ")}, такой карточки нет: разбираем с ${label}`};
+  return {id: chosen, note: ""};
+}
+function parseSample(id, srcEl) {
+  const c = CASES.find((item) => item.id === id);
+  return acceptText(c.sample.text, {name: c.sample.download_name, size: utf8Length(c.sample.text)}, srcEl);
+}
+
+/* ---------- экраны ---------- */
+function showScreen(name) {
+  S.screen = name;
+  $("#upload").hidden = name !== "upload";
+  $("#upload").classList.remove("leaving");
+  $("#panel").hidden = name !== "panel";
+  if (name === "upload") {
+    S.run += 1;
+    S.phase = "idle";
+    clearInterval(S.tick);
+    document.body.classList.remove("awaiting");
+    resetDrop();
+    $(":scope > svg.threads", $("#panel"))?.replaceChildren();
+  }
+}
+async function openCase(ci, file, srcEl, autoUntil = -1) {
+  const from = srcEl && !isStill() ? srcEl.getBoundingClientRect() : null;
+  if (from && S.screen === "upload") {
+    $("#upload").classList.add("leaving");
+    await sleep(LEAVE_MS);
+  }
+  S.ci = ci;
+  S.file = file;
+  S.live = null;
+  showScreen("panel");
+  const panel = $("#panel");
+  if (!isStill()) {
+    panel.classList.add("enter");
+    setTimeout(() => panel.classList.remove("enter"), 700);
+  }
+  scrollTo(0, 0);
+  renderFileHead();
+  start(autoUntil);
+  if (from) flyFile(from);
+}
+// Принятый файл переезжает из зоны загрузки в колонку "Файл": двойник летит от старого места к новому
+function flyFile(from) {
+  const target = $("#file-head .picked");
+  const to = target.getBoundingClientRect();
+  const ghost = target.cloneNode(true);
+  ghost.classList.add("fly");
+  Object.assign(ghost.style, {left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`});
+  document.body.appendChild(ghost);
+  target.style.visibility = "hidden";
+  const scale = Math.min(1.4, from.height / to.height);
+  ghost.animate(
+    [{transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${scale})`, opacity: 0.7}, {transform: "none", opacity: 1}],
+    {duration: FLY_MS, easing: "ease-out"},
+  ).onfinish = () => { ghost.remove(); target.style.visibility = ""; };
+}
+
+/* ---------- колонка 1: файл ---------- */
+// Одна единица в обоих режимах: сообщения; куски добавляются, только если длинное сообщение резали
+function renderFileHead() {
+  const initial = S.live?.initial ?? CASES[S.ci].initial;
+  const messages = S.live ? S.live.messages : CASES[S.ci].sample.messages;
+  const chunks = S.live && S.live.chunks !== messages ? `, ${count(S.live.chunks, "кусок", "куска", "кусков")}` : "";
+  const note = S.file.note ? ` · ${S.file.note}` : "";
+  pickedHead(`${count(messages, "сообщение", "сообщения", "сообщений")}${chunks} · ${fmtSize(S.file.size)} · ${nbCode(purchaseOf(initial))}${note}`);
+}
+function pickedHead(sub) {
+  $("#file-head").innerHTML = `<div class="picked"><span class="ico" aria-hidden="true">txt</span>
+    <span><b>${esc(nbCode(S.file.name))}</b><br><small>${esc(sub)}</small></span></div>`;
+}
+function renderSource() {
+  $("#msgs").innerHTML = S.shownEvents.map(msgHtml).join("");
+  S.fresh.clear();
+  const waiting = S.phase === "await" && narrow.matches;
+  $("#src-foot").innerHTML = waiting ? `<p class="hint">Решение по правкам – внизу экрана</p>` : "";
+  keepCard();
+}
+// Цитаты правок внутри текста события: маркер на каждом отрезке, номер строки правки в конце цитаты
+function quoteRanges(eventId) {
+  const ranges = [];
+  for (const [k, r] of Object.entries(S.rows)) {
+    for (const ev of r.op.evidence) {
+      if (ev.event_id !== eventId) continue;
+      const text = S.shownEvents.find((e) => e.id === eventId).text;
+      const start = text.indexOf(ev.quote);
+      if (start >= 0) ranges.push({start, end: start + ev.quote.length, k: Number(k), state: r.state});
+    }
+  }
+  return ranges;
+}
+function markedText(e) {
+  const ranges = quoteRanges(e.id);
+  const askOn = S.askEvents.has(e.id);
+  if (!ranges.length) return askOn ? `<mark class="hl ask">${esc(e.text)}</mark>` : esc(e.text);
+  const cuts = [...new Set([0, e.text.length, ...ranges.flatMap((r) => [r.start, r.end])])].sort((a, b) => a - b);
+  let html = "";
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const a = cuts[i], b = cuts[i + 1];
+    const cover = ranges.filter((r) => r.start <= a && r.end >= b);
+    const part = esc(e.text.slice(a, b));
+    if (cover.length) {
+      const dim = cover.every((r) => r.state === "rejected");
+      const fresh = cover.some((r) => S.fresh.has(r.k));
+      html += `<mark class="hl${dim ? " dim" : ""}${fresh ? " fresh" : ""}" data-r="${cover.map((r) => r.k).join(" ")}">${part}</mark>`;
+    } else html += part;
+    const ending = [...new Set(ranges.filter((r) => r.end === b).map((r) => r.k))];
+    html += ending.map((k) => `<span class="num${S.rows[k].state === "rejected" ? " grey" : ""}">${k}</span>`).join("");
+  }
+  return html;
+}
+function msgHtml(e, i) {
+  const speech = e.modality !== "chat";
+  const state = e.id === S.nowEvent ? " now" : S.done.has(e.id) ? "" : " wait";
+  return `<figure class="msg${state}" data-e="${esc(e.id)}">
+    <figcaption>${authorOf(e) ? `<b>${esc(authorOf(e))}</b>` : `<span>автор не указан</span>`}<span class="${speech ? "speech" : ""}">${esc(MODALITY[e.modality] ?? e.modality)}</span>${e.occurred_at ? `<span>${fmtTime(e.occurred_at)}</span>` : ""}<span class="k">${S.unit === "msg" ? "сообщение" : "кусок"} ${i + 1}</span></figcaption>
+    <blockquote>${markedText(e)}</blockquote></figure>`;
+}
+
+/* ---------- колонка 3: карточка ---------- */
+function renderCard() {
+  const card = S.card, pid = purchaseOf(card), p = card.purchases[pid];
+  const cur = p.fields.currency;
+  const flash = S.revUp ? " flash" : "";
+  const rows = FIELDS.filter(([f]) => f in p.fields || S.marks[f]).map(([f, label]) => {
+    const mk = S.marks[f];
+    const nums = mk?.rows?.map((k) => `<span class="num">${k}</span>`).join("") ?? "";
+    let dd = esc(fmtField(f, p.fields[f], cur));
+    if (mk?.state === "pending") dd += `<span class="will">станет ${esc(fmtField(f, mk.value, cur))}</span>`;
+    if (mk?.state === "ok") dd += `<span class="was">было <s>${esc(fmtField(f, mk.old, cur))}</s></span>`;
+    return `<div class="row ${mk?.state ?? ""}${mk?.state === "ok" ? flash : ""}" data-f="${f}" data-r="${mk?.rows?.join(" ") ?? ""}"><dt>${label}</dt><dd>${nums}${dd}</dd></div>`;
+  }).join("");
+  const tasks = Object.values(card.tasks).filter((t) => t.purchase_id === pid);
+  const shownIds = new Set(tasks.map((t) => t.id));
+  const marked = new Map(S.taskMarks.map((m) => [m.task.id, m]));
+  const extra = S.taskMarks.filter((m) => !shownIds.has(m.task.id));
+  const taskItems = [...tasks.map((t) => ({task: t, mk: marked.get(t.id)})), ...extra.map((m) => ({task: m.task, mk: m}))];
+  const taskHtml = taskItems.length ? taskItems.map(({task, mk}) => {
+    const nums = mk?.rows?.map((k) => `<span class="num">${k}</span>`).join("") ?? "";
+    const label = mk?.state === "pending" ? "предложена" : mk?.state === "gone" ? "удалена откатом" : mk?.state === "ok" ? "новая" : TASK_STATUS[task.status];
+    const line = taskLine(task);
+    return `<li class="${mk?.state ?? ""}${mk?.state === "ok" ? flash : ""}" data-r="${mk?.rows?.join(" ") ?? ""}">${nums}${line}<small>${esc(label ?? "")}</small></li>`;
+  }).join("") : `<li class="empty">Задач нет</li>`;
+  const undoOffer = S.phase === "undo" || liveUndoable() || unrecordedUndo();
+  const few = !("title" in p.fields) && !("supplier" in p.fields);
+  // Ревизия перелистывается: старая цифра уходит вверх, новая встает на ее место
+  const rev = S.revUp && S.revs.length > 1
+    ? `<span class="rev bump">ревизия <span class="flip"><span class="flip-in"><span>${S.revs.at(-2).rev}</span><span>${p.revision}</span></span></span></span>`
+    : `<span class="rev">ревизия ${p.revision}</span>`;
+  $("#card").innerHTML = `<article class="crm" aria-label="Карточка закупки">
+      <header><b>Закупка ${esc(nbCode(pid))}</b>${rev}</header>
+      ${few ? `<p class="few">В этом примере в карточке только эти поля</p>` : ""}
+      <dl>${rows}</dl>
+      <h4>Задачи</h4><ul class="tasks">${taskHtml}</ul>
+    </article>
+    <section class="hist" aria-label="История ревизий"><h4>История ревизий</h4>
+      <ol>${S.revs.map((r) => `<li><span class="mono">${r.rev}</span>Ревизия ${r.rev}: ${esc(r.text)}</li>`).join("")}</ol>
+      ${undoOffer ? `<div class="undo"><button class="btn btn-no" data-undo type="button">Откатить</button>
+        <p>Вернет карточку к ревизии ${S.revs.at(-2).rev} новой ревизией ${p.revision + 1}, история сохранится</p>
+        ${S.undoNote ? `<p class="note">${esc(undoNoteText())}</p>` : ""}</div>`
+        : `<p class="can">Любое подтвержденное изменение можно откатить</p>`}
+    </section>`;
+  S.revUp = false;
+  keepCard();
+}
+
+// Онлайн-демо: откат предлагаем у любой записи, но повторить можем только записанный; иначе честная пометка
+function unrecordedUndo() {
+  if (S.live || S.undone || S.revs.length < 2 || S.phase === "await") return false;
+  return !CASES[S.ci].steps.slice(S.si).some((st) => st.kind === "undo");
+}
+function undoNoteText() {
+  const other = CASES.find((c) => c.sample && c.steps.some((st) => st.kind === "undo"));
+  return `${UNDO_NOTE}${other ? ` Откат показан в примере «${nbCode(other.sample.download_name.replace(/\.txt$/, ""))}»` : ""}`;
+}
+
+/* ---------- колонка 2: конвейер ---------- */
+const episodes = (c) => c.steps.filter((st) => st.kind === "episode");
+// Итог каждой стадии по записанному шагу: стадии 1-6 и строка времени кода. found - стадия что-то нашла
+function stageResults(st, cardBefore, c) {
+  const g = st.stages, pid = purchaseOf(cardBefore), fields = cardBefore.purchases[pid].fields, cur = fields.currency;
+  const fact = ([, field, value]) => `${(LABEL[field] ?? field).toLowerCase()} ${fmtField(field, value, cur)}`;
+  const facts = g.merge.final.length + g.merge.pending.length;
+  const dropped = g.quotes.dropped_without_quote + g.quotes.dropped_not_number + g.quotes.unverified;
+  const read = readText(g.read);
+  const ex = g.extract;
+  const extract = ex.error ? `ошибка модели: ${EXTRACT_ERROR[ex.error] ?? ex.error}`
+    : `${S.live ? "" : "в записанном прогоне "}${fmtSec(ex.ms)} с, ${fmtNum(ex.tokens_in)} ${plural(ex.tokens_in, "токен", "токена", "токенов")} на вход, ${fmtNum(ex.tokens_out)} на выход${ex.calls > 1 ? `, ${count(ex.calls, "вызов", "вызова", "вызовов")}` : ""}`;
+  const quotes = dropped ? [
+    g.quotes.dropped_without_quote && `отброшено без цитаты: ${g.quotes.dropped_without_quote}`,
+    g.quotes.dropped_not_number && `отброшено, значение не число: ${g.quotes.dropped_not_number}`,
+    g.quotes.unverified && `цитата не найдена в тексте: ${g.quotes.unverified}`,
+  ].filter(Boolean).join(", ") : facts ? "цитаты дословные" : "фактов с цитатами нет";
+  const authority = g.authority.issues.length ? g.authority.issues.map((code) => {
+    if (code !== "unknown_speaker_authority") return "вопрос: у автора нет права менять это поле";
+    const event = st.events.find((e) => st.issues.some((i) => i.code === code && i.event_id === e.id));
+    const who = event?.speaker_id ? `говорящего «${speakerName(event.speaker_id).replace(" (не опознан)", "")}»` : `автора «${authorOf(event ?? {}) ?? "без имени"}»`;
+    return `вопрос: ${who} нет в реестре полномочий`;
+  }).join("; ") : "вопросов нет";
+  const fresh = g.merge.final.filter(([p, f, v]) => p === pid && String(fields[f]) !== String(v));
+  const known = g.merge.final.length - fresh.length;
+  const freshFields = new Set(fresh.map(([, f]) => f));
+  const derived = st.proposals.flatMap((p) => p.operations).filter((op) => op.field && op.op !== "create_task" && !freshFields.has(op.field));
+  const merge = [
+    fresh.length ? `${plural(fresh.length, "новое значение", "новые значения", "новые значения")}: ${fresh.map(fact).join(", ")}` : "",
+    fresh.length && derived.length ? `пересчитано кодом: ${derived.map((op) => fact([, op.field, op.new])).join(", ")}` : "",
+    known ? `${count(known, "договоренность", "договоренности", "договоренностей")} уже в карточке` : "",
+    g.merge.pending.length ? `предложение, а не договоренность: ${g.merge.pending.map(fact).join(", ")}` : "",
+  ].filter(Boolean).join("; ") || "договоренностей нет";
+  const rows = st.proposals.reduce((n, p) => n + p.operations.length, 0);
+  const stop = STOP[st.stop_reason] ? `, остановка: ${STOP[st.stop_reason]}` : "";
+  const diff = [
+    st.proposals.length ? `${count(st.proposals.length, "пакет", "пакета", "пакетов")} правок, ${count(rows, "строка", "строки", "строк")}` : "",
+    st.issues.length ? "вопрос закупщику" : "",
+  ].filter(Boolean).join(" и ") || "правок нет";
+  return {
+    stages: [
+      {text: read, found: false},
+      {text: extract, found: facts > 0 || dropped > 0},
+      {text: quotes, found: dropped > 0},
+      {text: authority, found: g.authority.issues.length > 0},
+      {text: merge, found: fresh.length > 0 || g.merge.pending.length > 0},
+      {text: diff + stop, found: st.proposals.length > 0 || st.issues.length > 0},
+    ],
+    code: `проверки и сведение – код, ${fmtMs(g.code_ms)} мс`,
+  };
+}
+// Итог чтения; время разбора файла сервер отдает только в живом режиме и только у первого куска
+function readText(read) {
+  const text = `${count(read.events, "сообщение", "сообщения", "сообщений")}, ${read.modalities.map((m) => SHORT_TYPE[m] ?? m).join(" и ")}`;
+  return read.ms === undefined ? text : `${text}, файл разобран за ${fmtMs(read.ms)} мс`;
+}
+function chunksHtml(epNo, total, hold = false) {
+  return Array.from({length: total}, (_, i) => {
+    const n = i + 1;
+    return `<i class="${n < epNo ? "done" : n === epNo ? (hold ? "hold" : "now") : ""}"></i>`;
+  }).join("");
+}
+function startPipe(epNo, total, st) {
+  const e = st.events.at(-1);
+  $("#pipe").className = "pipe";
+  $("#pipe").innerHTML = `<b class="pipe-now" id="pipe-now" aria-live="polite"></b>
+    <div class="chunks" aria-hidden="true">${chunksHtml(epNo, total)}</div>
+    ${e ? `<p class="now-msg">${esc(authorOf(e) ?? "Автор не указан")}: ${esc(e.text)}</p>` : ""}
+    <ol class="stages">${STAGES.map((name, i) => `<li class="st" data-s="${i + 1}"><span class="node"></span>${i < STAGES.length - 1 ? `<span class="seg"></span>` : ""}<b>${name}</b><small class="res"></small></li>`).join("")}</ol>
+    <p class="code-line" hidden></p>
+    <p class="legend"><i></i>красным – этап, который что-то нашел или задал вопрос</p>`;
+}
+function setStage(k, epNo, total, result) {
+  const li = $(`.st[data-s="${k}"]`);
+  if (!result) {
+    li.classList.add("now");
+    $("#pipe-now").textContent = `${unitTitle()} ${epNo} из ${total}: ${STAGES[k - 1].toLowerCase()}`;
+    return;
+  }
+  li.classList.remove("now");
+  li.classList.add("done");
+  li.classList.toggle("found", result.found);
+  $(".res", li).textContent = result.text;
+}
+// После перемотки (#s=N) стадий куска на экране нет: остаются строка ожидания и полоса кусков
+function pipeAwait(target, epNo, total) {
+  const pipe = $("#pipe");
+  if (!$("#pipe-now")) pipe.innerHTML = `<b class="pipe-now" id="pipe-now" aria-live="polite"></b><div class="chunks" aria-hidden="true"></div>`;
+  pipe.className = "pipe await";
+  $("#pipe-now").textContent = `Ждет вашего решения по правкам к ${nbCode(target)}`;
+  $(".chunks", pipe).innerHTML = chunksHtml(epNo, total, true);
+}
+function pipeDecided(text, epNo, total) {
+  if (!$("#pipe-now")) return;
+  $("#pipe").className = "pipe";
+  $("#pipe-now").textContent = text;
+  $(".chunks", $("#pipe")).innerHTML = chunksHtml(epNo + 1, total);
+}
+function pipeDone(total) {
+  $("#pipe").className = "pipe";
+  $("#pipe").innerHTML = `<p class="pipe-done" aria-live="polite"><span class="node"></span>Разбор готов: ${unitCount(total)} из ${total}</p>`;
+}
+function chunkLine(epNo, st, results) {
+  return `<details class="chunk"><summary><span class="mono">${unitTitle()} ${epNo}:</span>${esc(results.stages[5].text)} · ${fmtSec(st.latency_ms)} с${S.live ? "" : " в записи"}</summary>
+    <ol>${results.stages.map((r, i) => `<li><b>${STAGES[i]}</b>: ${esc(r.text)}</li>`).join("")}<li>${esc(results.code)}</li></ol></details>`;
+}
+
+/* ---------- колонка 2: лента ---------- */
+// Шапка липкая, на телефоне она выше из-за вкладок: отступ считаем по ее реальной высоте
+function scrollToEl(el, smooth = true) {
+  const top = el.getBoundingClientRect().top + scrollY - $(".top").offsetHeight - 8;
+  scrollTo({top, behavior: smooth && !isStill() ? "smooth" : "auto"});
+}
+// Новые пункты ленты на телефоне встают над карточкой и сдвигают ее вниз: возвращаем карточку на место
+function keepCard() {
+  if (S.followCard && S.autoUntil < 0) scrollToEl($(".col.c3"), false);
+}
+function addItem(html, scroll = true) {
+  const wrap = document.createElement("div");
+  wrap.className = "item";
+  wrap.innerHTML = html;
+  $("#feed").appendChild(wrap);
+  // После подтверждения на телефоне экран держит карточку CRM, лента его не перебивает
+  if (S.autoUntil < 0 && scroll && !S.followCard && !S.freeze) wrap.scrollIntoView({block: "nearest", behavior: isStill() ? "auto" : "smooth"});
+  keepCard();
+  return wrap;
+}
+const eventText = (id) => S.shownEvents.find((e) => e.id === id)?.text;
+function quoteHtml(op) {
+  const whole = op.evidence.length === 1 && op.evidence[0].quote.trim() === eventText(op.evidence[0].event_id)?.trim();
+  return op.evidence.map((e) => `<q><mark class="hl">${esc(e.quote)}</mark></q>`).join(" ")
+    + (whole ? `<span class="all">цитата – все сообщение</span>` : "");
+}
+function opHtml(k, op, currency) {
+  if (op.op === "update_task") {
+    const changes = Object.entries(op.new ?? {}).map(([f, v]) => `${f === "due_date" ? "срок" : f === "owner" ? "исполнитель" : f === "status" ? "статус" : "название"} ${f === "due_date" ? fmtDate(v) : f === "status" ? TASK_STATUS[v] ?? v : v}`);
+    return `<div class="op" data-row="${k}" tabindex="0"><span class="num">${k}</span><span class="f">Задача ${esc(op.task_id)}</span>
+      <span class="v"><span class="task">${esc(changes.join(", "))}</span></span>${quoteHtml(op)}</div>`;
+  }
+  if (op.op === "create_task") {
+    const t = op.task;
+    return `<div class="op" data-row="${k}" tabindex="0"><span class="num">${k}</span><span class="f">Новая задача</span>
+      <span class="v"><span class="task"><b>${esc(t.title)}</b>, исполнитель ${esc(t.owner ?? "не указан")}${t.due_date ? `, срок ${fmtDate(t.due_date)}` : ""}</span></span>${quoteHtml(op)}</div>`;
+  }
+  return `<div class="op" data-row="${k}" tabindex="0"><span class="num">${k}</span><span class="f">${esc(LABEL[op.field] ?? op.field)}</span>
+    <span class="v"><s>${esc(fmtField(op.field, op.old, currency))}</s><span class="arrow" aria-label="станет">→</span><b>${esc(fmtField(op.field, op.new, currency))}</b></span>${quoteHtml(op)}</div>`;
+}
+// Пояснения к пакету из записанных данных: снятый вопрос и значение из отклоненного пакета
+function packageNotes(ops, c, currency) {
+  const notes = [];
+  for (const op of ops) {
+    const author = S.shownEvents.find((e) => e.id === op.evidence[0]?.event_id)?.author;
+    const canConfirm = c.authority_registry?.[author]?.can_confirm ?? [];
+    if (S.openAsks.length && canConfirm.includes(op.field)) {
+      notes.push(`Вопрос по ${unitDative()} ${S.openAsks[0].epNo} закрыт новым решением: ${author} по реестру полномочий может менять поле «${LABEL[op.field].toLowerCase()}»`);
+      S.openAsks = [];
+    }
+  }
+  const unwritten = ops.filter((op) => op.field in S.rejectedVals && String(S.rejectedVals[op.field]) !== String(op.old))
+    .map((op) => fmtField(op.field, S.rejectedVals[op.field], currency));
+  if (unwritten.length) notes.push(`${unwritten.join(" и ")} из отклоненного пакета не записаны, поэтому «было» – значения из карточки`);
+  return notes.map((n) => `<p class="note">${esc(n)}</p>`).join("");
+}
+const proposalTarget = (proposal, card) => proposal.operations[0].purchase_id ?? proposal.operations[0].task?.purchase_id ?? purchaseOf(card);
+const fieldOrder = (op) => {
+  const i = FIELDS.findIndex(([f]) => f === op.field);
+  return i < 0 ? FIELDS.length : i;
+};
+function showPackage(proposal, c) {
+  const pid = purchaseOf(S.card), cur = S.card.purchases[pid].fields.currency;
+  const ordered = [...proposal.operations].sort((a, b) => fieldOrder(a) - fieldOrder(b));
+  const keys = ordered.map((op) => {
+    S.rowSeq += 1;
+    S.rows[S.rowSeq] = {op, state: "pending"};
+    S.fresh.add(S.rowSeq);
+    return S.rowSeq;
+  });
+  S.pending = keys;
+  for (const k of keys) {
+    const op = S.rows[k].op;
+    if (op.op === "create_task") S.taskMarks.push({task: op.task, state: "pending", rows: [k]});
+    else S.marks[op.field] = {state: "pending", value: op.new, rows: [...(S.marks[op.field]?.state === "pending" ? S.marks[op.field].rows : []), k]};
+  }
+  S.pkgEl = addItem(`<article class="pkg"><h3>Правки к <span class="mono">${esc(nbCode(proposalTarget(proposal, S.card)))}</span></h3>
+    <div class="ops">${keys.map((k) => opHtml(k, S.rows[k].op, cur)).join("")}</div>${packageNotes(proposal.operations, c, cur)}
+    <div class="decide-slot"></div></article>`).firstElementChild;
+  S.pkgTarget = proposalTarget(proposal, S.card);
+  S.active = keys[0];
+}
+// Система записывает только код причины, формулировку вопроса по коду составляет страница
+function questionText(issue, event, registry) {
+  const tail = "Карточку пока не меняет";
+  if (issue.code === "unknown_speaker_authority") {
+    const who = event?.speaker_id?.match(/^SPEAKER_(\d+)$/) ? `неизвестный участник разговора (голос ${Number(event.speaker_id.slice(8))})`
+      : authorOf(event ?? {}) ?? "неизвестный отправитель";
+    let text = `СнабКонтур остановился и спрашивает: кто это сказал? Говорит ${who}, его нет в реестре полномочий.`;
+    const fields = [...new Set(Object.values(registry ?? {}).flatMap((r) => r.can_confirm ?? []))];
+    if (fields.length === 1 && LABEL[fields[0]]) {
+      const names = Object.entries(registry).filter(([, r]) => r.can_confirm.includes(fields[0])).map(([n]) => n);
+      text += ` Менять ${LABEL[fields[0]].toLowerCase()} может: ${names.join(", ")}.`;
+    }
+    return `${text} ${tail}`;
+  }
+  if (issue.code === "ambiguous_purchase") return `СнабКонтур спрашивает: к какой закупке это относится? ${tail}`;
+  if (issue.code === "conflicting_unconfirmed_claim") return `СнабКонтур спрашивает: это расходится с подтвержденными данными, кто подтверждает? ${tail}`;
+  return `СнабКонтур просит уточнить. ${tail}`;
+}
+function showQuestion(issue, c, st, epNo) {
+  const event = S.shownEvents.find((e) => e.id === issue.event_id);
+  if (event) S.askEvents.add(event.id);
+  S.openAsks.push({epNo});
+  const expected = st.expected_issues?.some((x) => x.code === issue.code && x.event_id === issue.event_id);
+  const check = !st.expected_issues ? "" : expected ? "; разметка теста ждала этот вопрос" : "; в разметке теста такого вопроса нет";
+  const who = event && authorOf(event);
+  addItem(`<article class="ask"><span class="flag">Вопрос закупщику, карточка не изменена</span>
+    ${event ? `<p class="who">${who ? `${esc(who)} · ` : ""}${esc(MODALITY[event.modality] ?? event.modality)}</p>
+    <blockquote><mark class="hl ask">${esc(event.text)}</mark></blockquote>` : ""}
+    <p>${esc(questionText(issue, event, c.authority_registry))}</p>
+    <details class="dev"><summary>Для проверяющих</summary><p>код причины${S.live ? "" : " в записи"}: ${esc(issue.code)}, текст вопроса по коду пишет страница${check}</p></details></article>`);
+}
+function showQuery(st) {
+  const a = st.answer ?? {};
+  // Валюта уже видна в знаке у цены
+  const parts = Object.entries(a).filter(([k]) => LABEL[k] && k !== "currency").map(([k, v]) => `${LABEL[k].toLowerCase()} ${fmtField(k, v, a.currency)}`);
+  addItem(`<div class="qa"><p class="muted">После разбора закупщик спросил в чате панели, этого вопроса нет в файле: «${esc(st.text)}»</p>
+    <p>Ответ взят прямо из CRM, без модели: ${esc(parts.join(", "))}</p></div>`);
+}
+// Почему закупщик отклонил: позже в файле то же поле получает другое значение (берем из следующих шагов записи)
+function rejectReason(c) {
+  const pending = (S.pending ?? []).map((k) => S.rows[k].op).filter((op) => op.field);
+  const cur = S.card.purchases[purchaseOf(S.card)].fields.currency;
+  const eps = episodes(c);
+  for (const st of c.steps.slice(S.si + 1).filter((item) => item.kind === "episode")) {
+    const op = st.proposals.flatMap((pr) => pr.operations).find((o) => pending.some((x) => x.field === o.field && String(x.new) !== String(o.new)));
+    if (op) {
+      const was = pending.find((x) => x.field === op.field);
+      return `${fmtField(op.field, was.new, cur)} – не окончательное значение: позже в файле ${LABEL[op.field].toLowerCase()} станет ${fmtField(op.field, op.new, cur)} (${S.unit === "msg" ? "сообщение" : "кусок"} ${eps.indexOf(st) + 1})`;
+    }
+  }
+  return "";
+}
+function decideHtml(kind, c) {
+  const ok = kind === "approve";
+  const reason = ok ? "" : rejectReason(c);
+  return `<div class="decide await">
+    <p class="why">Повторяем запись: закупщик нажал «${ACTION[kind]}»${reason ? `. ${esc(reason)}` : ""}</p>
+    <button class="btn btn-ok" data-act="approve" type="button"${ok ? "" : " disabled"}>Подтвердить</button>
+    <button class="btn btn-no" data-act="reject" type="button"${ok ? " disabled" : ""}>Отклонить</button>
+    <p class="off">Вторая кнопка неактивна: эта ветка не записана, онлайн-демо повторяет прогон</p></div>`;
+}
+function stamp(el, text, ok) {
+  $(".stamp", el)?.remove();
+  el.insertAdjacentHTML("afterbegin", `<span class="stamp${ok ? " ok" : ""}">${text}</span>`);
+}
+
+/* ---------- проигрывание записи ---------- */
+function schedule(delay) {
+  const run = S.run;
+  if (S.si < S.autoUntil) return next();
+  setTimeout(() => run === S.run && next(), delay);
+}
+function next() {
+  const c = CASES[S.ci];
+  if (S.si >= c.steps.length) return finish();
+  const st = c.steps[S.si];
+  if (st.kind === "episode") return playEpisode(st, c);
+  if (st.kind === "approve" || st.kind === "reject") return awaitDecision(st);
+  if (st.kind === "undo") return offerUndo();
+  if (st.kind === "query") showQuery(st);
+  S.si += 1;
+  schedule(GAP_MS);
+}
+async function playEpisode(st, c) {
+  const run = S.run, eps = episodes(c), epNo = eps.indexOf(st) + 1;
+  const fast = S.si < S.autoUntil;
+  const results = stageResults(st, S.card, c);
+  S.nowEvent = st.events.at(-1)?.id;
+  renderSource();
+  if (!fast) {
+    startPipe(epNo, eps.length, st);
+    const quiet = !st.proposals.length && !st.issues.length;
+    const durations = quiet ? QUIET_STAGE_MS : STAGE_MS;
+    for (let k = 1; k <= STAGES.length; k++) {
+      setStage(k, epNo, eps.length, null);
+      if (k === 3) Object.assign($(".code-line"), {hidden: false, textContent: results.code});
+      // Отладка: #freeze=stage3 оставляет кусок на стадии 3, чтобы снять кадр посреди анимации
+      if (S.freeze === `stage${k}`) return;
+      await sleep(durations[k - 1]);
+      if (run !== S.run) return;
+      setStage(k, epNo, eps.length, results.stages[k - 1]);
+    }
+    await sleep(GAP_MS);
+    if (run !== S.run) return;
+  }
+  st.events.forEach((e) => S.done.add(e.id));
+  S.nowEvent = null;
+  addItem(chunkLine(epNo, st, results), false);
+  st.proposals.forEach((proposal) => showPackage(proposal, c));
+  st.issues.forEach((issue) => showQuestion(issue, c, st, epNo));
+  S.card = st.card;
+  S.si += 1;
+  renderSource();
+  renderCard();
+  redraw(true);
+  schedule(GAP_MS);
+}
+function awaitDecision(st) {
+  S.phase = "await";
+  if (!S.pkgEl) return decide(st);
+  const c = CASES[S.ci], eps = episodes(c);
+  const epNo = eps.filter((ep) => c.steps.indexOf(ep) < S.si).length;
+  pipeAwait(S.pkgTarget, epNo, eps.length);
+  S.pkgEl.classList.add("await");
+  $(".decide-slot", S.pkgEl).innerHTML = decideHtml(st.kind, c);
+  document.body.classList.add("awaiting");
+  renderSource();
+  if (S.si < S.autoUntil) return decide(st);
+  if (S.autoUntil < 0) {
+    $(`[data-act="${st.kind}"]`, S.pkgEl).focus({preventScroll: true});
+    showDecide(S.pkgEl);
+  }
+}
+function onDecision(act) {
+  const st = CASES[S.ci].steps[S.si];
+  if (S.phase !== "await") return;
+  if (act === st.kind) decide(st);
+}
+const fieldList = (ops, card) => {
+  const p = card.purchases[purchaseOf(card)].fields;
+  return ops.filter((op) => op.field).map((op) => `${LABEL[op.field].toLowerCase()} ${fmtField(op.field, p[op.field], p.currency)}`).join(", ");
+};
+function decide(st) {
+  const el = S.pkgEl;
+  const prev = S.card;
+  S.card = st.card;
+  if (el) {
+    el.classList.remove("await");
+    $(".decide-slot", el).innerHTML = "";
+    $(".note.branch", el)?.remove();
+  }
+  document.body.classList.remove("awaiting");
+  const keys = S.pending ?? [];
+  const rev = st.card.purchases[purchaseOf(st.card)].revision;
+  const c = CASES[S.ci], eps = episodes(c);
+  const epNo = eps.filter((ep) => c.steps.indexOf(ep) < S.si).length;
+  pipeDecided(st.kind === "approve" ? `Подтверждено: записано в CRM, ревизия ${rev}` : "Отклонено: в CRM ничего не записано", epNo, eps.length);
+  if (st.kind === "approve") {
+    if (el) {
+      stamp(el, "ПОДТВЕРЖДЕНО", true);
+      el.classList.add("approved");
+    }
+    keys.forEach((k) => { S.rows[k].state = "ok"; });
+    const changes = applyDiff(prev, st.card, keys);
+    S.written += keys.length;
+    S.approvedPkg = el;
+    S.revs.push({rev, text: changes.join(", ") || "подтверждены правки"});
+    S.revUp = true;
+    if (el) el.insertAdjacentHTML("beforeend", `<p class="after">Записано в CRM: ревизия ${rev}</p>`);
+    if (narrow.matches && S.autoUntil < 0) S.followCard = true;
+  } else {
+    const ops = keys.map((k) => S.rows[k].op);
+    if (el) {
+      stamp(el, "ОТКЛОНЕНО", false);
+      el.classList.add("rejected");
+      const kept = fieldList(ops, st.card);
+      el.insertAdjacentHTML("beforeend", `<p class="after">В записи закупщик отклонил пакет. В CRM ничего не записано${kept ? `, в карточке остается ${esc(kept)}` : ""}</p>`);
+    }
+    ops.filter((op) => op.field).forEach((op) => { S.rejectedVals[op.field] = op.new; });
+    keys.forEach((k) => { S.rows[k].state = "rejected"; });
+    clearPending();
+    S.active = null;
+  }
+  S.pending = null;
+  S.pkgEl = null;
+  S.phase = "play";
+  S.si += 1;
+  renderSource();
+  renderCard();
+  redraw(st.kind === "approve");
+  if (S.followCard && st.kind === "approve") scrollToEl($(".col.c3"));
+  schedule(GAP_MS * 2);
+}
+function clearPending() {
+  for (const f of Object.keys(S.marks)) if (S.marks[f].state === "pending") delete S.marks[f];
+  S.taskMarks = S.taskMarks.filter((m) => m.state !== "pending");
+}
+// Подсветка после записи: какие поля и задачи изменились между двумя записанными снимками карточки.
+// Возвращает подписи изменений для истории ревизий
+function applyDiff(before, after, keys) {
+  const pid = purchaseOf(after);
+  const fb = before.purchases[pid].fields, fa = after.purchases[pid].fields;
+  S.marks = {};
+  for (const f of Object.keys(fa)) {
+    if (String(fb[f]) === String(fa[f]) || !LABEL[f]) continue;
+    const rows = keys.filter((k) => S.rows[k].op.field === f);
+    S.marks[f] = {state: "ok", old: fb[f], rows};
+  }
+  const added = Object.values(after.tasks).filter((t) => !before.tasks[t.id]);
+  const gone = Object.values(before.tasks).filter((t) => !after.tasks[t.id]);
+  S.taskMarks = [
+    ...added.map((t) => ({task: t, state: "ok", rows: keys.filter((k) => S.rows[k].op.task?.id === t.id)})),
+    ...gone.map((t) => ({task: t, state: "gone", rows: []})),
+  ];
+  return [
+    ...FIELDS.filter(([f]) => S.marks[f]).map(([, label]) => label.toLowerCase()),
+    ...added.map(() => "новая задача"),
+    ...gone.map(() => "задача удалена"),
+  ];
+}
+function offerUndo() {
+  S.phase = "undo";
+  const rev = S.card.purchases[purchaseOf(S.card)].revision;
+  S.offerEl = addItem(`<div class="offer"><p>Записано в CRM, ревизия ${rev}. Любую запись можно откатить: карточка вернется к ревизии ${S.revs.at(-2).rev}, история сохранится</p>
+    <button class="btn btn-no" data-undo type="button">Откатить</button>
+    <p class="why">Повторяем запись: закупщик нажал «Откатить»</p></div>`);
+  renderSource();
+  renderCard();
+  redraw(false);
+  if (S.si < S.autoUntil) doUndo();
+}
+function doUndo() {
+  const st = CASES[S.ci].steps[S.si];
+  if (unrecordedUndo()) {
+    S.undoNote = true;
+    renderCard();
+    return $("#card .hist .note").scrollIntoView({block: "nearest", behavior: isStill() ? "auto" : "smooth"});
+  }
+  if (S.phase !== "undo" || st?.kind !== "undo") return;
+  const prev = S.card;
+  S.card = st.card;
+  const changes = applyDiff(prev, st.card, []);
+  const rev = st.card.purchases[purchaseOf(st.card)].revision;
+  const undone = S.revs.at(-1).rev;
+  S.revs.push({rev, text: `откат ревизии ${undone}${changes.length ? ` (${changes.join(", ")})` : ""}`});
+  S.revUp = true;
+  S.undone = true;
+  if (S.approvedPkg) {
+    stamp(S.approvedPkg, "ОТКАЧЕНО", false);
+    S.approvedPkg.classList.replace("approved", "rejected");
+    $(".after", S.approvedPkg).textContent = `Записано в CRM ревизией ${undone}, затем откачено ревизией ${rev}`;
+  }
+  Object.values(S.rows).forEach((r) => { if (r.state === "ok") r.state = "rejected"; });
+  S.active = null;
+  S.offerEl.innerHTML = `<p class="quiet">Откат записан: ревизия ${rev}, в карточке снова значения ревизии ${S.revs.at(-3).rev}</p>`;
+  S.phase = "play";
+  S.si += 1;
+  renderSource();
+  renderCard();
+  redraw(false);
+  schedule(GAP_MS);
+}
+// Расхождения оценщика с ручной разметкой простыми словами
+function findingText(f, currency) {
+  const task = f.field === "create_task";
+  const what = task ? `задачу «${f.value?.title}»` : `${(LABEL[f.field] ?? f.field ?? "").toLowerCase()} ${f.value == null ? "" : fmtField(f.field, f.value, currency)}`.trim();
+  if (f.type === "missing_fact") return task ? `в разметке есть задача «${f.value?.title}», в итоге ее нет` : `в разметке есть ${what}, в итоге этого нет`;
+  if (f.type === "extra_or_wrong_fact") return `система записала ${what}, в разметке такого нет`;
+  if (f.type === "unsupported_or_pending_evidence") return `оценщик не принял цитату под ${what}`;
+  if (f.type === "crm_state_mismatch") return "итоговая карточка не совпала с разметкой";
+  return `${f.type}${f.code ? `: ${f.code}` : ""}`;
+}
+function showDone() {
+  if (S.doneShown) return;
+  S.doneShown = true;
+  const c = S.live ? null : CASES[S.ci];
+  const rev = S.card.purchases[purchaseOf(S.card)].revision;
+  const k = S.written, changes = count(k, "изменение", "изменения", "изменений");
+  const head = !k ? "Готово. В CRM ничего не записано"
+    : S.undone ? `Готово. В CRM записано ${changes}, затем откачено: ревизия ${rev}, в карточке снова значения ревизии ${S.revs[0].rev}`
+      : `Готово. В CRM записано: ${changes}, ревизия ${rev}`;
+  const cur = S.card.purchases[purchaseOf(S.card)].fields.currency;
+  const check = !c ? "" : c.passed ? `<details><summary>Для проверяющих</summary><ul><li>сверка с ручной разметкой теста: совпало</li></ul></details>`
+    : `<details><summary>Для проверяющих: сверка с ручной разметкой теста не совпала, замечаний ${c.findings.length}</summary>
+      <ul>${c.findings.map((f) => `<li>${esc(findingText(f, cur))}</li>`).join("")}</ul></details>`;
+  addItem(`<section class="fin"><b>${head}</b>${check}
+    <div class="done-b"><button class="btn btn-line" type="button" data-upload>Загрузить другой файл</button>
+      <button class="btn btn-line" type="button" data-again>Разобрать снова</button></div></section>`, !narrow.matches);
+}
+function finish() {
+  S.phase = "done";
+  S.nowEvent = null;
+  pipeDone(episodes(CASES[S.ci]).length);
+  showDone();
+  renderSource();
+  renderCard();
+  redraw(false);
+}
+function start(autoUntil = -1) {
+  resetCase();
+  S.phase = "play";
+  S.autoUntil = autoUntil;
+  $("#feed").innerHTML = "";
+  $("#pipe").innerHTML = "";
+  renderSource();
+  renderCard();
+  next();
+  S.autoUntil = -1;
+}
+
+/* ---------- живой режим: файл разбирает настоящая B1.1 через snab/demo_server.py ---------- */
+async function api(path, body) {
+  if (BROWSER?.active) return BROWSER.api(path, body);
+  const init = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
+  const res = await fetch(path, init);
+  const data = await res.json();
+  if (!res.ok) throw Object.assign(new Error(data.error?.message ?? `Ошибка сервера ${res.status}`), {code: data.error?.code});
+  return data;
+}
+function setMode(label, text, live, tabUrl = null) {
+  $("#mode").className = live ? "mode live" : "mode";
+  const tab = tabUrl ? ` <a href="${esc(tabUrl)}" target="_blank" rel="noopener">Открыть на всю вкладку</a>` : "";
+  $("#mode").innerHTML = `<b>${esc(label)}</b><span>${esc(text)}${tab}</span>`;
+}
+// Страница остается онлайн-демо, если ручки нет (Hugging Face, file://, http.server) или она не ответила за 1,5 с.
+// true – страницу отдал сервер живого режима, модель в браузере тогда не предлагаем
+async function detectLive() {
+  if (location.protocol === "file:") return false;
+  let health = null;
+  try {
+    const res = await fetch("api/health", {signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS)});
+    if (res.ok) health = await res.json();
+  } catch {
+    return false;
+  }
+  if (health?.mode !== "live") return false;
+  if (!health.ollama) {
+    setMode("Онлайн-демо", "Сервер запущен, но Ollama не отвечает: разбираем примеры по записи прогона", false);
+    return true;
+  }
+  enterLive(health, "Живой режим", `Модель ${health.model} на этом ноутбуке: любой файл .txt разбирает система ${health.system}, в CRM пишет код после вашего решения`);
+  return true;
+}
+// Живой режим: сервер demo_server.py или модель в браузере; health у них одной формы
+const SAMPLES_SUB = $("#samples-sub").textContent;
+function enterLive(health, label, text) {
+  LIVE = health;
+  document.body.classList.add("live");
+  setMode(label, text, true);
+  $("#case").innerHTML = health.cases.map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join("");
+  $("#case-pick").hidden = false;
+  $("#samples-sub").textContent = "Пример можно скачать, поправить и загрузить: в живом режиме система разберет любой текст";
+}
+function leaveLive() {
+  LIVE = null;
+  document.body.classList.remove("live");
+  $("#case-pick").hidden = true;
+  $("#samples-sub").textContent = SAMPLES_SUB;
+  if (S.live && S.screen === "panel") showScreen("upload");
+}
+const liveUndoable = () => Boolean(S.live?.lastChange && !S.live.lastChange.undone && IDLE_STATUSES.includes(S.live.status));
+const stageMs = () => (isStill() ? 0 : LIVE_STAGE_MS);
+async function startLive(text, file, caseId, srcEl) {
+  const from = srcEl && !isStill() ? srcEl.getBoundingClientRect() : null;
+  if (from && S.screen === "upload") {
+    $("#upload").classList.add("leaving");
+    await sleep(LEAVE_MS);
+  }
+  showScreen("panel");
+  S.run += 1;
+  const run = S.run;
+  Object.assign(S, {live: null, file, phase: "send"});
+  const panel = $("#panel");
+  if (!isStill()) {
+    panel.classList.add("enter");
+    setTimeout(() => panel.classList.remove("enter"), 700);
+  }
+  scrollTo(0, 0);
+  pickedHead("отправляем на разбор");
+  $("#msgs").innerHTML = $("#feed").innerHTML = $("#src-foot").innerHTML = "";
+  $("#pipe").className = "pipe";
+  $("#pipe").innerHTML = `<b class="pipe-now" aria-live="polite">${BROWSER?.active ? "Передаем файл модели в браузере" : "Отправляем файл на сервер живого режима"}</b>`;
+  $("#card").innerHTML = `<div class="skel" role="status" aria-label="Карточка загружается"><i></i><i></i><i></i><i></i><i></i><i></i></div>`;
+  let job;
+  try {
+    job = await api("api/jobs", {filename: file.name, text, case_id: caseId});
+  } catch (error) {
+    if (run !== S.run) return;
+    showScreen("upload");
+    return showDropError(error.message);
+  }
+  if (run !== S.run) return;
+  resetState(job.initial, job.events, job.messages === job.chunks ? "msg" : "chunk");
+  S.phase = "play";
+  S.live = {
+    id: job.job_id, caseId, text, file, initial: job.initial, registry: job.authority_registry, events: job.events,
+    chunks: job.chunks, messages: job.messages, parseMs: job.parse_ms, seq: 0, status: "running", chunk: 0, of: job.chunks, pkgs: {}, waiting: new Set(), lastChange: null,
+  };
+  renderFileHead();
+  renderSource();
+  renderCard();
+  if (from) flyFile(from);
+  pollLive(run);
+}
+// Long-poll журнала разбора: записи идут по порядку, каждая со своей анимацией
+async function pollLive(run) {
+  while (run === S.run) {
+    let page;
+    try {
+      page = await api(`api/jobs/${S.live.id}?after=${S.live.seq}`);
+    } catch (error) {
+      if (run === S.run) liveError(`${BROWSER?.active ? "Разбор в браузере не ответил" : "Связь с сервером живого режима потеряна"}: ${error.message}`);
+      return;
+    }
+    for (const entry of page.log) {
+      if (run !== S.run) return;
+      S.live.seq = entry.seq;
+      await onLiveEntry(entry, run);
+      if (["done", "error", "cancelled"].includes(entry.type)) return;
+    }
+  }
+}
+async function onLiveEntry(entry, run) {
+  const L = S.live;
+  if (entry.type === "chunk_start") {
+    Object.assign(L, {status: "running", chunk: entry.chunk, of: entry.of});
+    const events = entry.event_ids.map((id) => L.events.find((e) => e.id === id));
+    S.nowEvent = entry.event_ids.at(-1);
+    renderSource();
+    renderCard();
+    startPipe(entry.chunk, entry.of, {events});
+    setStage(1, entry.chunk, entry.of, null);
+    await sleep(stageMs());
+    if (run !== S.run) return;
+    const read = {events: events.length, modalities: [...new Set(events.map((e) => e.modality))], ms: entry.chunk === 1 ? L.parseMs : undefined};
+    setStage(1, entry.chunk, entry.of, {text: readText(read), found: false});
+    setStage(2, entry.chunk, entry.of, null);
+  } else if (entry.type === "model_start") startTick(entry.call);
+  else if (entry.type === "model_end") clearInterval(S.tick);
+  else if (entry.type === "chunk_done") await finishChunk(entry.step, run);
+  else if (entry.type === "awaiting_decision") awaitLive(entry.proposal_ids);
+  else if (entry.type === "done") finishLive();
+  else if (entry.type === "error") liveError(entry.message);
+  else if (entry.type === "cancelled") liveError("Остановили разбор. Модель осталась в памяти видеокарты: следующий разбор начнется сразу");
+}
+// Таймер вызова модели: настоящее время ожидания против медианы и 95-го перцентиля шага из записанного прогона.
+// С моделью в браузере запись Ollama не подходит: ориентир – оценка куска по прогреву этой видеокарты
+function startTick(call) {
+  clearInterval(S.tick);
+  const li = $('.st[data-s="2"]');
+  const est = LIVE.chunk_estimate_s, measured = Number.isFinite(est);
+  const lat = measured ? {p50: est * 1000, p95: est * 2000} : D.telemetry.chunk_latency_ms, limitMin = LIVE.episode_timeout_s / 60;
+  const basis = measured ? "по прогреву около" : "обычно около";
+  const started = performance.now();
+  $(".eta", li)?.remove();
+  li.insertAdjacentHTML("beforeend", `<div class="eta" aria-hidden="true"><i></i><em style="left:${(lat.p50 / lat.p95) * 100}%"></em></div>`);
+  const res = $(".res", li);
+  res.classList.add("tick");
+  const draw = () => {
+    const ms = performance.now() - started, sec = Math.floor(ms / 1000), slow = ms > lat.p95;
+    const note = slow ? `модель думает дольше обычного, лимит шага ${count(limitMin, "минута", "минуты", "минут")}`
+      : `${basis} ${fmtSec(lat.p50)} с, бывает до ${fmtSec(lat.p95)} с`;
+    res.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}${call > 1 ? `, вызов ${call}` : ""} · ${note}`;
+    $(".eta", li).classList.toggle("slow", slow);
+    $(".eta i", li).style.width = `${Math.min(100, (ms / lat.p95) * 100)}%`;
+  };
+  draw();
+  S.tick = setInterval(draw, 250);
+}
+async function finishChunk(st, run) {
+  const L = S.live, c = {authority_registry: L.registry};
+  clearInterval(S.tick);
+  $('.st[data-s="2"] .eta')?.remove();
+  $('.st[data-s="2"] .res')?.classList.remove("tick");
+  const results = stageResults(st, S.card, c);
+  setStage(2, L.chunk, L.of, results.stages[1]);
+  Object.assign($(".code-line"), {hidden: false, textContent: results.code});
+  for (let k = 3; k <= STAGES.length; k++) {
+    setStage(k, L.chunk, L.of, null);
+    await sleep(stageMs());
+    if (run !== S.run) return;
+    setStage(k, L.chunk, L.of, results.stages[k - 1]);
+  }
+  await sleep(isStill() ? 0 : GAP_MS);
+  if (run !== S.run) return;
+  st.events.forEach((e) => S.done.add(e.id));
+  S.nowEvent = null;
+  addItem(chunkLine(L.chunk, st, results), false);
+  for (const proposal of st.proposals) {
+    showPackage(proposal, c);
+    S.pkgEl.dataset.proposal = proposal.id;
+    L.pkgs[proposal.id] = {el: S.pkgEl, keys: S.pending, target: S.pkgTarget};
+    if (proposal.blocked) blockPackage(L.pkgs[proposal.id]);
+  }
+  st.issues.forEach((issue) => showQuestion(issue, c, st, L.chunk));
+  S.card = st.card;
+  renderSource();
+  renderCard();
+  redraw(true);
+}
+// Цитату этого пакета код не нашел в тексте файла: раннер не дает его подтвердить
+function blockPackage(pkg) {
+  pkg.keys.forEach((k) => { S.rows[k].state = "rejected"; });
+  clearPending();
+  S.active = null;
+  pkg.el.classList.add("rejected");
+  pkg.el.insertAdjacentHTML("beforeend", `<p class="note">Цитата не найдена в тексте, подтвердить нельзя</p>`);
+}
+function awaitLive(ids) {
+  const L = S.live, pkgs = ids.map((id) => L.pkgs[id]);
+  L.status = "awaiting_decision";
+  L.waiting = new Set(ids);
+  S.phase = "await";
+  pipeAwait(pkgs.map((p) => p.target).join(", "), L.chunk, L.of);
+  for (const p of pkgs) {
+    p.el.classList.add("await");
+    $(".decide-slot", p.el).innerHTML = `<div class="decide await">
+      <p class="why">Решение за вами: после подтверждения код запишет правки в CRM</p>
+      <button class="btn btn-ok" data-act="approve" type="button">Подтвердить</button>
+      <button class="btn btn-no" data-act="reject" type="button">Отклонить</button></div>`;
+  }
+  document.body.classList.add("awaiting");
+  renderSource();
+  renderCard();
+  $('[data-act="approve"]', pkgs[0].el).focus({preventScroll: true});
+  showDecide(pkgs[0].el);
+}
+// Кнопки решения на широком экране не должны оставаться под краем окна; на телефоне они в нижней панели
+function showDecide(pkgEl) {
+  if (!narrow.matches) $(".decide", pkgEl).scrollIntoView({block: "nearest", behavior: isStill() ? "auto" : "smooth"});
+}
+function conflictText(error) {
+  if (error?.code === "conflict") return `Карточка изменилась после этого предложения (ревизия ${error.details.current_revision}), правка не записана`;
+  return `Правка не записана: ${error?.message ?? "ошибка CRM"}`;
+}
+async function liveDecide(id, act) {
+  const L = S.live, pkg = L.pkgs[id];
+  if (!pkg || !L.waiting.has(id)) return;
+  $$("[data-act]", pkg.el).forEach((b) => { b.disabled = true; });
+  let answer;
+  try {
+    answer = await api(`api/jobs/${L.id}/decide`, {proposal_id: id, decision: act});
+  } catch (error) {
+    $$("[data-act]", pkg.el).forEach((b) => { b.disabled = false; });
+    $(".note.branch", pkg.el)?.remove();
+    return pkg.el.insertAdjacentHTML("beforeend", `<p class="note branch">${esc(error.message)}</p>`);
+  }
+  if (L !== S.live) return;
+  L.waiting.delete(id);
+  const {el, keys} = pkg, prev = S.card, written = act === "approve" && answer.result.ok;
+  S.card = answer.card;
+  el.classList.remove("await");
+  $(".decide-slot", el).innerHTML = "";
+  $(".note.branch", el)?.remove();
+  const rev = answer.card.purchases[purchaseOf(answer.card)].revision;
+  if (written) {
+    stamp(el, "ПОДТВЕРЖДЕНО", true);
+    el.classList.add("approved");
+    keys.forEach((k) => { S.rows[k].state = "ok"; });
+    const changes = applyDiff(prev, answer.card, keys);
+    S.written += keys.length;
+    S.revs.push({rev, text: changes.join(", ") || "подтверждены правки"});
+    S.revUp = true;
+    L.lastChange = {id: answer.change_id, el, keys, undone: false};
+    el.insertAdjacentHTML("beforeend", `<p class="after">Записано в CRM: ревизия ${rev}</p>`);
+    if (narrow.matches) S.followCard = true;
+  } else {
+    const ops = keys.map((k) => S.rows[k].op), kept = fieldList(ops, answer.card);
+    stamp(el, act === "approve" ? "НЕ ЗАПИСАНО" : "ОТКЛОНЕНО", false);
+    el.classList.add("rejected");
+    const why = act === "approve" ? conflictText(answer.result.error) : "Отклонено, в CRM ничего не записано";
+    el.insertAdjacentHTML("beforeend", `<p class="after">${esc(why)}${kept ? `, в карточке остается ${esc(kept)}` : ""}</p>`);
+    ops.filter((op) => op.field).forEach((op) => { S.rejectedVals[op.field] = op.new; });
+    keys.forEach((k) => { S.rows[k].state = "rejected"; });
+    clearPending();
+    S.active = null;
+  }
+  if (!L.waiting.size) {
+    document.body.classList.remove("awaiting");
+    S.phase = "play";
+    L.status = "running";
+    pipeDecided(written ? `Подтверждено: записано в CRM, ревизия ${rev}` : act === "approve" ? "Правка не записана" : "Отклонено: в CRM ничего не записано", L.chunk, L.of);
+  }
+  renderSource();
+  renderCard();
+  redraw(written);
+  if (S.followCard && written) scrollToEl($(".col.c3"));
+}
+function liveCardNote(text) {
+  $("#card .hist")?.insertAdjacentHTML("beforeend", `<p class="note">${esc(text)}</p>`);
+}
+async function liveUndo() {
+  const L = S.live, change = L.lastChange;
+  if (!liveUndoable()) return;
+  let answer;
+  try {
+    answer = await api(`api/jobs/${L.id}/undo`, {change_id: change.id});
+  } catch (error) {
+    return liveCardNote(error.message);
+  }
+  if (L !== S.live) return;
+  if (!answer.result.ok) {
+    return liveCardNote(answer.result.error.code === "conflict" ? "Поля этой правки позже меняли, откат не записан" : answer.result.error.message);
+  }
+  const prev = S.card;
+  S.card = answer.card;
+  const changes = applyDiff(prev, answer.card, []);
+  const rev = answer.card.purchases[purchaseOf(answer.card)].revision;
+  const undone = S.revs.at(-1).rev;
+  S.revs.push({rev, text: `откат ревизии ${undone}${changes.length ? ` (${changes.join(", ")})` : ""}`});
+  Object.assign(S, {revUp: true, undone: true, active: null});
+  change.undone = true;
+  stamp(change.el, "ОТКАЧЕНО", false);
+  change.el.classList.replace("approved", "rejected");
+  $(".after", change.el).textContent = `Записано в CRM ревизией ${undone}, затем откачено ревизией ${rev}`;
+  change.keys.forEach((k) => { S.rows[k].state = "rejected"; });
+  renderSource();
+  renderCard();
+  redraw(false);
+}
+function finishLive() {
+  S.live.status = "done";
+  S.phase = "done";
+  S.nowEvent = null;
+  pipeDone(S.live.of);
+  showDone();
+  renderSource();
+  renderCard();
+  redraw(false);
+}
+function liveError(message) {
+  clearInterval(S.tick);
+  S.live.status = "error";
+  S.phase = "done";
+  $("#pipe").className = "pipe await";
+  $("#pipe").innerHTML = `<b class="pipe-now" aria-live="polite">Разбор остановлен</b>`;
+  addItem(`<section class="err"><p>${esc(message)}</p>
+    <div class="done-b"><button class="btn btn-line" type="button" data-upload>Загрузить другой файл</button></div></section>`);
+}
+
+/* ---------- нити: цитата -> строка правки -> поле карточки ---------- */
+function anchor(el, side, host) {
+  const r = el.getBoundingClientRect();
+  return {x: (side === "right" ? r.right : r.left) - host.left, y: r.top + r.height / 2 - host.top};
+}
+function curve(a, b) {
+  const dx = Math.max(24, (b.x - a.x) / 2);
+  return `M${a.x},${a.y} C${a.x + dx},${a.y} ${b.x - dx},${b.y} ${b.x},${b.y}`;
+}
+function redraw(animate) {
+  const panel = $("#panel");
+  let svg = $(":scope > svg.threads", panel);
+  if (!svg) {
+    svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "threads");
+    svg.setAttribute("aria-hidden", "true");
+    panel.appendChild(svg);
+  }
+  svg.innerHTML = "";
+  $$(".op.on, mark.hl.on").forEach((el) => el.classList.remove("on"));
+  const k = S.active;
+  if (!k || S.view !== "work" || S.screen !== "panel") return;
+  const row = $(`.op[data-row="${k}"]`);
+  const quote = $(`#msgs mark[data-r~="${k}"]`);
+  const field = $(`#card [data-r~="${k}"]`);
+  row?.classList.add("on");
+  $$(`#msgs mark[data-r~="${k}"]`).forEach((m) => m.classList.add("on"));
+  if (narrow.matches || !row) return;
+  const host = panel.getBoundingClientRect();
+  const parts = [];
+  if (quote) {
+    // Нить выходит справа от сообщения на высоте конца цитаты, а не из середины текста
+    const last = [...$$(`#msgs mark[data-r~="${k}"]`).at(-1).getClientRects()].at(-1);
+    const box = quote.closest("blockquote").getBoundingClientRect();
+    parts.push([{x: box.right + 8 - host.left, y: last.top + last.height / 2 - host.top}, anchor(row, "left", host)]);
+  }
+  if (field) parts.push([anchor(row, "right", host), anchor(field, "left", host)]);
+  parts.forEach(([a, b], i) => {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", curve(a, b));
+    svg.appendChild(path);
+    if (animate && !isStill()) {
+      const len = path.getTotalLength();
+      path.style.strokeDasharray = `${len}`;
+      path.style.setProperty("--len", len);
+      // Маркер прокрашивает цитату 600 мс, нить тянется после него
+      path.style.animationDelay = `${0.6 + i * 0.5}s`;
+      path.classList.add("draw");
+    }
+    for (const p of [a, b]) {
+      const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      dot.setAttribute("cx", p.x); dot.setAttribute("cy", p.y); dot.setAttribute("r", 4);
+      svg.appendChild(dot);
+    }
+  });
+}
+
+/* ---------- сводка ---------- */
+function renderSummary() {
+  const step = SUMMARY.steps.find((st) => st.kind === "query");
+  const a = step.answer, tasks = SUMMARY.initial.tasks, purchases = SUMMARY.initial.purchases;
+  const byId = (ids) => ids.map((id) => tasks[id]).sort((x, y) => String(x.due_date).localeCompare(String(y.due_date)));
+  const li = (t) => `<li><b>${esc(t.title)}</b><small>${esc(t.purchase_id)} · ${esc(t.owner)}${t.due_date ? ` · срок ${fmtDate(t.due_date, false)}` : ""}</small></li>`;
+  const block = (title, items, hot) => `<section class="block${hot ? " hot" : ""}"><h3><span>${title}</span><span>${items.length}</span></h3>
+    <ul>${items.join("") || `<li class="muted">Пусто</li>`}</ul></section>`;
+  const listed = new Set([...a.overdue_task_ids, ...a.upcoming_task_ids, ...a.unscheduled_task_ids]);
+  const reason = (t) => t.status === "done" ? "закрыта" : t.status === "cancelled" ? "отменена"
+    : t.due_date && t.due_date > a.window_end ? `срок ${fmtDate(t.due_date, false)}, за окном` : (TASK_STATUS[t.status] ?? t.status);
+  const left = Object.values(tasks).filter((t) => !listed.has(t.id));
+  const deliveries = a.deliveries.map((d) => `<li><b>${esc(d.purchase_id)} ${esc(purchases[d.purchase_id]?.fields.title ?? "")}</b><small>поставка ${fmtDate(d.delivery_date, false)}</small></li>`);
+  $("#view-sum").innerHTML = `<h2>Сводка на ${fmtDate(a.window_start)}</h2>
+    <p class="sub">Окно: ${fmtDate(a.window_start, false)} – ${fmtDate(a.window_end, false)}</p>
+    <p class="askline">Запрос в чате: "${esc(step.text)}"</p>
+    <div class="blocks">
+      ${block("Просрочено", byId(a.overdue_task_ids).map(li), true)}
+      ${block("Сегодня и ближайшие два дня", byId(a.upcoming_task_ids).map(li))}
+      ${block("Без срока", byId(a.unscheduled_task_ids).map(li))}
+      ${block("Поставки", deliveries)}
+    </div>
+    <details class="out"><summary>Не попало в сводку: ${left.length}</summary>
+      <ul>${left.map((t) => `<li>${esc(t.title)} <span class="muted">– ${esc(reason(t))}</span></li>`).join("")}</ul></details>
+    <p class="by">Сводку собирает код по карточкам CRM, модель в этом не участвует. ${SUMMARY.passed ? "Проверка по разметке: совпало" : "Проверка по разметке: не совпало"}</p>`;
+}
+
+/* ---------- цифры ---------- */
+function renderNumbers() {
+  const b = D.scores["B1.1"], r = D.scores.B0, t = D.telemetry;
+  const frac = ([n, d]) => `${n} из ${d}`;
+  const line = (label, value, note, big) => `<li class="${big ? "big" : ""}"><span>${label}</span><b>${value}</b>${note ? `<small>${note}</small>` : ""}</li>`;
+  const esc_ = t.stop_reasons.escalation;
+  const msgSteps = t.chunk_latency_ms.n, querySteps = esc_.denominator - msgSteps;
+  $("#nums").innerHTML = `<h2 id="nums-h">Цифры</h2>
+    <p class="sub">Отложенный тест, ${t.cases} кейсов, повтор ${D.source.repeat}. Сравнение: СнабКонтур (система B1.1) и правила без модели (B0)</p>
+    <ul class="nums">
+      ${line("Кейсов, решенных полностью", `${frac(b.case_success)}`, `правила без модели: ${frac(r.case_success)}`, true)}
+      ${line("Верных правок среди предложенных", frac(b.diff_precision), `правила без модели: ${frac(r.diff_precision)}`)}
+      ${line("Найдено договоренностей из разметки", frac(b.diff_recall), `правила без модели: ${frac(r.diff_recall)}`)}
+      ${line("Найдено конфликтов", frac(b.conflict_recall), `правила без модели: ${frac(r.conflict_recall)}`)}
+      ${line("Цепочек CRM без ошибок", frac(b.crm_chains), `правила без модели: ${frac(r.crm_chains)}`)}
+      ${line("Обработка сообщения, медиана", `${fmtSec(t.chunk_latency_ms.p50)} с`, `95-й перцентиль ${fmtSec(t.chunk_latency_ms.p95)} с, по ${msgSteps} ${plural(msgSteps, "шагу", "шагам", "шагам")} обработки сообщений`)}
+      ${line("Вопрос закупщику вместо записи, шагов", `${esc_.numerator} из ${esc_.denominator}`, `все шаги: ${msgSteps} обработки сообщений и ${querySteps} ${plural(querySteps, "ответ", "ответа", "ответов")} на вопросы закупщика`)}
+    </ul>
+    <div class="row2"><a href="https://github.com/NikitaLosev/snabkontur" target="_blank" rel="noopener">Код и отчеты на GitHub</a>
+      <form method="dialog"><button class="ghost" type="submit">Закрыть</button></form></div>`;
+}
+
+/* ---------- вкладки, тема, адрес ---------- */
+function showView(view) {
+  S.view = view;
+  $("#tab-work").setAttribute("aria-selected", view === "work");
+  $("#tab-sum").setAttribute("aria-selected", view === "sum");
+  $("#view-work").hidden = view !== "work";
+  $("#view-sum").hidden = view !== "sum";
+  $("#who-sum").hidden = view !== "sum";
+  if (view === "sum") renderSummary();
+  redraw(false);
+}
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $("#theme").textContent = theme === "dark" ? "Светлая тема" : "Темная тема";
+}
+function store(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* приватный режим без хранилища */ }
+}
+function stored(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function toggleTheme() {
+  const nextTheme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  store("snab-theme", nextTheme);
+  applyTheme(nextTheme);
+  redraw(false);
+}
+// Текст чужого файла для кадра #freeze=unknown: так снимается карточка без загрузки файла руками
+const DEBUG_UNKNOWN = "[01.12.2026 09:30] Ольга: Счет пришел, оплатим в пятницу\n[01.12.2026 09:41] Поставщик: Отгрузка 5 декабря";
+// Адрес для ссылок и скриншотов: #sample=T-WOR-23 сразу разбирает пример (или c=2 - номер примера),
+// s=4 - первые 4 шага проиграны с записанными решениями; tab=summary, theme=light, numbers, still,
+// go=feed или go=card - прокрутить к колонке. Для кадров посреди анимации: freeze=stage1..stage6
+// (следующий кусок замирает на стадии), freeze=drag (зона под перетаскиванием), freeze=unknown.
+// Старый вид #T-WOR-23/4 из сценария защиты читается как sample=T-WOR-23&s=4
+function fromHash() {
+  const legacy = location.hash.match(/^#(T-[A-Z]+-\d+)\/(\d+)$/);
+  const q = new URLSearchParams(legacy ? `sample=${legacy[1]}&s=${legacy[2]}` : location.hash.slice(1));
+  const theme = q.get("theme");
+  applyTheme(theme === "light" || theme === "dark" ? theme : stored("snab-theme") || "dark");
+  stillPref = q.has("still") || stored("snab-still") === "1";
+  applyStill();
+  S.freeze = q.get("freeze");
+  const id = q.get("sample") ?? q.get("c");
+  const byId = CASES.findIndex((item) => item.id === id);
+  const ci = byId >= 0 ? byId : Number(id) >= 1 && Number(id) <= CASES.length ? Number(id) - 1 : -1;
+  showView(q.get("tab") === "summary" ? "sum" : "work");
+  if (ci >= 0) {
+    const sample = CASES[ci].sample;
+    openCase(ci, {name: sample.download_name, size: utf8Length(sample.text)}, null, q.has("s") ? Number(q.get("s")) : -1);
+  } else showScreen("upload");
+  if (S.freeze === "drag") $("#drop").classList.add("drag");
+  if (S.freeze === "unknown") showUnknown(DEBUG_UNKNOWN, "заметки по поставке.txt");
+  if (q.has("numbers")) { renderNumbers(); $("#nums").showModal(); }
+  const col = {feed: ".c2", card: ".c3"}[q.get("go")];
+  if (col) scrollTo(0, $(col).getBoundingClientRect().top + scrollY - $(".top").offsetHeight - 8);
+}
+
+/* ---------- события ---------- */
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  const parse = t.closest("[data-parse]");
+  if (parse) return parseSample(parse.dataset.parse, parse.closest(".chip"));
+  if (t.closest("#pick, [data-pick-file]")) return $("#file").click();
+  if (t.closest("[data-take-sample]")) {
+    resetDrop();
+    scrollToEl($("#samples-h"));
+    return $("#samples [data-parse]").focus({preventScroll: true});
+  }
+  const copy = t.closest("[data-copy]");
+  if (copy) {
+    navigator.clipboard?.writeText(copy.dataset.copy).then(() => { copy.textContent = "Скопировано"; });
+    return;
+  }
+  if (t.closest("[data-upload]")) return showScreen("upload");
+  if (t.closest("[data-again]")) return S.live ? startLive(S.live.text, S.live.file, S.live.caseId, null) : openCase(S.ci, S.file, null);
+  if (t.closest("[data-undo]")) return S.live ? liveUndo() : doUndo();
+  const act = t.closest("[data-act]");
+  if (act) return S.live ? liveDecide(act.closest(".pkg").dataset.proposal, act.dataset.act) : onDecision(act.dataset.act);
+});
+$("#file").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (file) readFile(file, $("#drop"));
+});
+// Зона подсвечивается, пока над экраном загрузки что-то тащат; бросить можно в любое место экрана
+let dragDepth = 0;
+const upload = $("#upload");
+upload.addEventListener("dragenter", (e) => {
+  e.preventDefault();
+  dragDepth += 1;
+  $("#drop").classList.add("drag");
+});
+upload.addEventListener("dragleave", () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (!dragDepth) $("#drop").classList.remove("drag");
+});
+upload.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  $("#drop").classList.remove("drag");
+  const id = e.dataTransfer.getData(SAMPLE_TYPE);
+  if (id) return parseSample(id, $("#drop"));
+  const file = e.dataTransfer.files[0];
+  if (file) readFile(file, $("#drop"));
+});
+// Файл, брошенный мимо зоны, браузер иначе открыл бы вместо страницы
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => e.preventDefault());
+$("#samples").addEventListener("dragstart", (e) => {
+  const chip = e.target.closest?.(".chip");
+  if (!chip) return;
+  e.dataTransfer.setData(SAMPLE_TYPE, chip.dataset.chip);
+  e.dataTransfer.effectAllowed = "copy";
+  chip.classList.add("lift");
+});
+$("#samples").addEventListener("dragend", (e) => e.target.closest?.(".chip")?.classList.remove("lift"));
+const activate = (e) => {
+  const row = e.target.closest?.(".op[data-row]");
+  if (!row || Number(row.dataset.row) === S.active || !S.rows[row.dataset.row]) return;
+  if (S.rows[row.dataset.row].state === "rejected") return;
+  S.active = Number(row.dataset.row);
+  redraw(true);
+};
+$("#feed").addEventListener("mouseover", activate);
+$("#feed").addEventListener("focusin", activate);
+$("#tab-work").addEventListener("click", () => showView("work"));
+$("#tab-sum").addEventListener("click", () => showView("sum"));
+$("#theme").addEventListener("click", toggleTheme);
+$("#still").addEventListener("click", () => {
+  stillPref = !stillPref;
+  store("snab-still", stillPref ? "1" : "0");
+  applyStill();
+});
+reduced.addEventListener("change", applyStill);
+$("#open-nums").addEventListener("click", () => { renderNumbers(); $("#nums").showModal(); });
+$("#nums").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+let frame = 0;
+const redrawSoon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => redraw(false)); };
+addEventListener("resize", redrawSoon);
+addEventListener("scroll", redrawSoon, {passive: true});
+$(".col.c3").addEventListener("scroll", redrawSoon, {passive: true});
+// Конвейер сворачивается, лента растет: нити пересчитываются при любом изменении высоты колонок
+const resized = new ResizeObserver(redrawSoon);
+["#pipe", "#feed", "#msgs", "#card"].forEach((sel) => resized.observe($(sel)));
+addEventListener("hashchange", fromHash);
+renderUpload();
+fromHash();
+window.SnabPage = {enterLive, leaveLive, setMode, esc, liveChecked: detectLive().then((live) => Boolean(live))};
+document.fonts?.ready.then(() => redraw(false));
+</script>
+<script type="module" src="browser/boot.js"></script>
+</body>
+</html>

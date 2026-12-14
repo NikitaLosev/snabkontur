@@ -801,7 +801,9 @@ def field_operation(purchase_id: str, field_name: str, value: str, evidence: lis
     return {"op": "set_field", "purchase_id": purchase_id, "field": field_name, "value": value, "evidence": evidence}
 
 
-def llm_step(args: dict, prompt_text: str, response: dict | None, started: float, error: str | None) -> TraceStep:
+def llm_step(
+    model: str, args: dict, prompt_text: str, response: dict | None, started: float, error: str | None
+) -> TraceStep:
     """Запись вызова модели: промпт, ответ, токены контекста и время до первого токена.
 
     tokens_in - prompt_eval_count Ollama: полный размер контекста вызова, в том числе
@@ -819,7 +821,7 @@ def llm_step(args: dict, prompt_text: str, response: dict | None, started: float
         latency_ms=elapsed_s * 1000,
         tokens_in=response.get("prompt_eval_count", 0),
         tokens_out=response.get("eval_count", 0),
-        model=MODEL,
+        model=model,
         prompt_hash=sha256_text(prompt_text),
         prompt=prompt_text,
         output=json.dumps(message["tool_calls"], ensure_ascii=False)
@@ -839,8 +841,11 @@ class LlmSystem:
         client: OllamaClient | None = None,
         code_routing: bool = False,
         count_tokens: Callable[[str, list[dict], list[dict] | None], int] = count_prompt_tokens,
+        model: str = MODEL,
     ) -> None:
         self.name = name
+        # Демо в браузере идет на другой сборке тех же весов: в трейсе и meta.json ее настоящее имя
+        self.model = model
         self.use_tools = use_tools
         self.code_routing = code_routing
         self.client = client or OllamaClient()
@@ -859,8 +864,8 @@ class LlmSystem:
         return {
             "system": self.name,
             "system_version": HYBRID_VERSION if self.code_routing else SYSTEM_VERSION,
-            "model": MODEL,
-            "model_digest": self.client.model_digest(MODEL),
+            "model": self.model,
+            "model_digest": self.client.model_digest(self.model),
             "temperature": TEMPERATURE,
             "seed": SEED,
             "num_ctx": NUM_CTX,
@@ -956,15 +961,15 @@ class LlmSystem:
         prompt_text = json.dumps(messages, ensure_ascii=False)
         # Оценка по символам решает, что сократить; окно проверяет токенизатор модели на итоговом
         # промпте со схемами, результатами инструментов и сообщением повтора, до списания вызова
-        prompt_tokens = self.count_tokens(MODEL, messages, tool_schemas)
+        prompt_tokens = self.count_tokens(self.model, messages, tool_schemas)
         args = {**args, "prompt_tokens": prompt_tokens}
         if prompt_tokens > PROMPT_TOKEN_BUDGET:
-            overflow = llm_step(args, prompt_text, None, time.perf_counter(), "context_overflow")
+            overflow = llm_step(self.model, args, prompt_text, None, time.perf_counter(), "context_overflow")
             return None, overflow, StopReason.BUDGET_EXHAUSTED
         if not tools.spend_model_call().ok:
             return None, None, StopReason.BUDGET_EXHAUSTED
         payload = {
-            "model": MODEL,
+            "model": self.model,
             "messages": messages,
             "think": False,
             # num_predict держит ответ в бюджете окна: без лимита модель генерирует до таймаута
@@ -981,12 +986,12 @@ class LlmSystem:
         except ModelTimeoutError as error:
             # Начало ответа и число чанков отличают зависание до первого токена от бесконечной генерации
             partial = {"message": {"content": error.partial}, "ttft_ms": error.ttft_ms, "eval_count": error.chunks}
-            return None, llm_step(args, prompt_text, partial, started, "timeout"), StopReason.TIMEOUT
+            return None, llm_step(self.model, args, prompt_text, partial, started, "timeout"), StopReason.TIMEOUT
         except TimeoutError:
-            return None, llm_step(args, prompt_text, None, started, "timeout"), StopReason.TIMEOUT
+            return None, llm_step(self.model, args, prompt_text, None, started, "timeout"), StopReason.TIMEOUT
         # Ответ, обрезанный по num_predict, отличается от невалидного: JSON оборвался на лимите
         error = TRUNCATED_ERROR if response.get("done_reason") == TRUNCATED_REPLY else None
-        return response, llm_step(args, prompt_text, response, started, error), None
+        return response, llm_step(self.model, args, prompt_text, response, started, error), None
 
     def ask(
         self,
