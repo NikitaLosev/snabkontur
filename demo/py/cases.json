@@ -1,0 +1,73 @@
+{
+ "T-WOR-14": {
+  "initial_state": {
+   "purchases": {
+    "P-T714": {
+     "revision": 1,
+     "fields": {
+      "title": "Платы",
+      "supplier": "Импульс",
+      "unit_price": "13000.00",
+      "currency": "RUB",
+      "quantity": 10,
+      "total_amount": "130000.00",
+      "prepayment_percent": 0,
+      "budget": "600000.00",
+      "delivery_date": "2026-11-15",
+      "delivered_quantity": 0,
+      "status": "ordered"
+     }
+    }
+   },
+   "tasks": {}
+  },
+  "authority_registry": {
+   "Марина": {
+    "can_confirm": [
+     "budget"
+    ]
+   }
+  }
+ },
+ "T-WOR-23": {
+  "initial_state": {
+   "purchases": {
+    "P-T723": {
+     "revision": 1,
+     "fields": {
+      "title": "Профили",
+      "supplier": "Форма",
+      "unit_price": "13000.00",
+      "currency": "RUB",
+      "quantity": 10,
+      "total_amount": "130000.00",
+      "prepayment_percent": 0,
+      "budget": "600000.00",
+      "delivery_date": "2026-11-15",
+      "delivered_quantity": 0,
+      "status": "ordered"
+     }
+    }
+   },
+   "tasks": {}
+  },
+  "authority_registry": {}
+ },
+ "T-CRM-02": {
+  "initial_state": {
+   "purchases": {
+    "P-T502": {
+     "revision": 1,
+     "fields": {
+      "unit_price": "8500.00",
+      "currency": "RUB",
+      "delivery_date": "2026-11-10",
+      "budget": "500000.00"
+     }
+    }
+   },
+   "tasks": {}
+  },
+  "authority_registry": {}
+ }
+}

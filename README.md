@@ -14,6 +14,31 @@
 - Лосев Никита Эдуардович, 245
 - Фадеев Павел Викторович, 243
 
+## Для команды: как запустить и где что лежит
+
+К защите 21.12.2026: все материалы в [`defense/`](defense/README.md) - колода pptx и PDF, вопросы и ответы, план по дням и шаги демо. КТ-4 на ревью в [PR #5](https://github.com/NikitaLosev/snabkontur/pull/5)
+
+```bash
+make venv                                     # .venv по uv.lock, вместе с Phoenix
+ollama pull qwen3:4b-instruct-2507-q4_K_M     # модель системы, Ollama на localhost:11434
+make test                                     # тесты без Ollama
+
+# один кейс: файл с ID, папка --out должна быть пустой или не существовать
+printf 'D-WOR-01\n' > /tmp/ids.txt
+.venv/bin/python -m snab.run --system llm_single --split dev --ids /tmp/ids.txt --out runs/repro/one-case
+
+make phoenix                                  # Phoenix на http://localhost:6006
+make traces RUN=runs/kt4-dev-llm_single       # отправить прогон в Phoenix, в другом терминале
+make dashboard RUNS="runs/kt4-test-llm_single runs/kt4-dev-llm_single"  # -> runs/repro/dashboard.html
+make replay RUN=runs/kt4-dev-llm_single       # реплей без Ollama, код 4 - не провал
+```
+
+- Design doc - [`design-doc/README.md`](design-doc/README.md), план защиты и демо - [`design-doc/defense.md`](design-doc/defense.md)
+- ADR - [`adr/`](adr/)
+- Полный прогон КТ-4 - `runs/kt4-test-llm_single`, `runs/kt4-test-rules`, `runs/kt4-dev-llm_single`, `runs/kt4-dev-rules`; чистый замер на test - повтор 1 (`*-r1`)
+- Дашборд SLI - [`runs/kt4-dashboard/dashboard.html`](runs/kt4-dashboard/dashboard.html), разборы провалов - [`runs/kt4-failures`](runs/kt4-failures)
+- Страница демо прогона: [HF Space](https://nikitalosev-snabkontur-demo.static.hf.space/) (страница Space: https://huggingface.co/spaces/NikitaLosev/snabkontur-demo), исходники в [`demo/`](demo/README.md), локально `open demo/index.html`, с настоящей B1.1 на Ollama `make demo-live`
+
 ## Где что лежит
 
 - [`design-doc/README.md`](design-doc/README.md) - дизайн-документ: контракт, бюджеты, схема, память, eval, измерения, наблюдаемость, риски

@@ -26,8 +26,11 @@ JUDGE_MODEL ?= snab-judge-gemma3
 JUDGE_URL ?= http://localhost:11434/v1
 JUDGE_MAX_CHARS ?= 80000
 RUN ?= runs/kt4-dev-llm_single
+DEMO_PORT ?= 8765
+BROWSER_PORT ?= 8766
+PYODIDE_DIR ?=
 
-.PHONY: venv lint test baseline eval dev memory scenarios noisy report full judge-model judge phoenix traces dashboard replay ollama-memory
+.PHONY: venv lint test baseline eval dev memory scenarios noisy report full judge-model judge phoenix traces dashboard replay ollama-memory demo-live demo-browser test-js
 
 # observability ставит Phoenix для make phoenix и make traces
 venv:
@@ -99,3 +102,16 @@ replay:
 # Память Ollama во время прогона, до Ctrl+C: make ollama-memory MEMORY_CSV=runs/<прогон>-memory.csv
 ollama-memory:
 	sh scripts/ollama_memory.sh $(MEMORY_CSV) $(MEMORY_INTERVAL_S)
+
+# Живой режим демо: страница demo/ и настоящая B1.1 на локальной Ollama; адрес печатает сервер после запуска
+demo-live:
+	$(PYTHON) -m snab.demo_server --port $(DEMO_PORT)
+
+# Модель в браузере: код системы в demo/py/snab.zip и статика с COOP/COEP, как в Space
+demo-browser:
+	$(PYTHON) -m demo.build_browser
+	$(PYTHON) scripts/serve_isolated.py --port $(BROWSER_PORT)
+
+# JS-тесты демо; тест на настоящем Pyodide идет, если задан PYODIDE_DIR (папка npm-пакета pyodide 314.0.8)
+test-js:
+	PYODIDE_DIR=$(PYODIDE_DIR) node --test demo/browser/tests/

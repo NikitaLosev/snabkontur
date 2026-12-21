@@ -14,7 +14,6 @@ import json
 import logging
 import platform
 import re
-import resource
 import subprocess
 import sys
 import threading
@@ -156,15 +155,23 @@ class CaseReplay:
     """Прогон одного кейса: CRM, инструменты, трейс и результаты в формате gold."""
 
     def __init__(
-        self, case: dict, system: System, run_id: str, repeat: int = 1, budget: StepBudget = DEFAULT_BUDGET
+        self,
+        case: dict,
+        system: System,
+        run_id: str,
+        repeat: int = 1,
+        budget: StepBudget = DEFAULT_BUDGET,
+        inline: bool = False,
     ) -> None:
         self.case = case
         self.system = system
         self.budget = budget
+        # inline: система идет в том же потоке без дедлайна куска; так раннер работает в Pyodide без потоков
+        self.inline = inline
         self.tracer = Tracer(run_id, case["id"], repeat)
         self.crm = MockCrm()
         self.faults = FaultInjector(case["input"].get("fault_injections", []))
-        self.tools = ModelTools(self.crm, self.faults, self.tracer, budget)
+        self.tools = ModelTools(self.crm, self.faults, self.tracer, budget, inline)
         self.wanted_points = {check["after"] for check in case["gold"]["checks"]}
         self.all_events = {event["id"]: event for _, step in SCORER.timeline(case) for event in step["events"]}
         self.last_chunks = {event.get("source_id", event["id"]): event["id"] for event in self.all_events.values()}
@@ -305,6 +312,7 @@ class CaseReplay:
         """Система в фоновом потоке с лимитом времени куска -> ответ и код ошибки.
 
         Ошибка или зависание системы не обрывают прогон: шаг получает статус, CRM не меняется.
+        При inline дедлайна куска нет: его держат таймауты вызовов модели.
         """
         outcome = {}
 
@@ -317,15 +325,18 @@ class CaseReplay:
             except Exception as error:  # граница системы: любая ее ошибка становится статусом шага
                 outcome["error"] = error
 
-        worker = threading.Thread(target=target, daemon=True)
-        worker.start()
-        worker.join(self.budget.episode_timeout_s)
-        if worker.is_alive() and self.tools.close_unless_committed():
-            self.replace_tools()
-            return SystemOutput(stop_reason=StopReason.TIMEOUT), "timeout"
-        # Система уже приняла состояние куска и лишь собирает ответ: дожидаемся его, чтобы
-        # решение раннера и состояние истории не разошлись
-        worker.join()
+        if self.inline:
+            target()
+        else:
+            worker = threading.Thread(target=target, daemon=True)
+            worker.start()
+            worker.join(self.budget.episode_timeout_s)
+            if worker.is_alive() and self.tools.close_unless_committed():
+                self.replace_tools()
+                return SystemOutput(stop_reason=StopReason.TIMEOUT), "timeout"
+            # Система уже приняла состояние куска и лишь собирает ответ: дожидаемся его, чтобы
+            # решение раннера и состояние истории не разошлись
+            worker.join()
         error = outcome.get("error")
         if isinstance(error, TimeoutError):
             return SystemOutput(stop_reason=StopReason.TIMEOUT), "timeout"
@@ -605,6 +616,9 @@ def collect_meta(
 
 def peak_rss_mb() -> float:
     """Пиковая память процесса: macOS отдает байты, Linux - килобайты."""
+    # resource нет в Pyodide: браузерный разбор импортирует run.py, но отчет о прогоне не пишет
+    import resource
+
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return round(peak / 2**20 if sys.platform == "darwin" else peak / 2**10, 1)
 

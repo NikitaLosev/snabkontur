@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>СнабКонтур: что делать к защите</title>
+<meta name="claude:search" content="Командная страница подготовки к защите учебного проекта: дата и формат, где лежат материалы, кто какие слайды читает и сколько секунд, сценарий демо с командами, чек-лист по дням с отметками и вопросы с ответами. Темно-синий фон, красная нить через дни до защиты и штамп в конце, похоже на план репетиций или ранбук.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Science+Gothic:wdth,wght@75..125,400..800&family=Onest:wght@400;500;700&family=Martian+Mono:wght@400;600&family=Source+Serif+4:ital,wght@1,400;1,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#F2EDE3,#0B1324);--ink:light-dark(#1B1F2A,#EDE8DF);--mute:light-dark(#545b6b,#8792A8);
+--red:light-dark(#B3261E,#FF5A4E);--ok:light-dark(#1d6b4b,#7FD1AE);--wait:light-dark(#8A5A00,#F2C14E);
+--hl:#FFE45C;--line:light-dark(#d8d0c2,#1f2a42);--card:light-dark(#fbf8f2,#111b30)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Onest,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font:0.88em "Martian Mono",ui-monospace,monospace}
+html{scroll-padding-top:72px}
+a{color:var(--ink);text-decoration-color:var(--red);text-underline-offset:3px}
+a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+h1,h2{font-family:"Science Gothic",Unbounded,Onest,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5.4vw,52px);font-stretch:85%}
+h2{font-size:clamp(26px,3.4vw,36px);font-stretch:90%;margin-bottom:8px}
+.lead{color:var(--mute);max-width:68ch;margin:0 0 20px}
+.num{font-family:"Martian Mono",monospace;font-variant-numeric:tabular-nums}
+section{padding:44px 0;border-top:1px solid var(--line)}
+nav{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+nav .scroll{display:flex;gap:18px;padding:12px 20px;max-width:1240px;margin:0 auto;white-space:nowrap}
+nav a{flex:none;font-size:15px;text-decoration:none;color:var(--mute)}nav a:hover{color:var(--ink)}
+@media(min-width:900px){nav{position:sticky;top:0;background:var(--bg);z-index:5}}
+
+/* hero */
+.hero{padding:40px 0 34px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px;align-items:end}
+.meta{display:flex;flex-wrap:wrap;gap:10px 28px;margin:18px 0 0;font-size:17px}
+.meta b{display:block;font-size:13px;color:var(--mute);font-weight:500}
+.count{text-align:end}
+.count .big{font-size:clamp(84px,13vw,150px);line-height:.9;color:var(--red);font-weight:600}
+.count .cap{color:var(--mute);font-size:15px}
+.quote{font:italic 400 clamp(19px,2.2vw,24px)/1.4 "Source Serif 4",Georgia,serif;margin:22px 0 0;max-width:40ch}
+.quote mark{background:var(--hl);color:#1B1F2A;padding:0 .2em}
+.thread{position:relative;margin:36px 0 0;padding:0 0 4px}
+.days{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));position:relative}
+.days::before{content:"";position:absolute;left:5%;right:5%;top:15px;height:3px;background:var(--line)}
+.days .fill{position:absolute;left:5%;top:15px;height:3px;background:var(--red);transition:width .6s ease-out}
+.day{position:relative;text-align:center;font-size:13px;color:var(--mute)}
+.day i{display:block;width:16px;height:16px;margin:8px auto 8px;border-radius:50%;border:3px solid var(--line);background:var(--bg);position:relative;z-index:1}
+.day.done i{border-color:var(--red);background:var(--red)}
+.day.today{color:var(--ink);font-weight:700}
+.day.d21 i{width:26px;height:26px;margin-top:3px;margin-bottom:3px}
+.stamp{display:inline-block;margin-top:22px;border:4px solid var(--mute);color:var(--mute);padding:6px 14px;font:700 20px "Science Gothic",Onest,sans-serif;letter-spacing:.02em;transform:rotate(-7deg);opacity:.5}
+.stamp.on{border-color:var(--ok);color:var(--ok);opacity:1;animation:st .18s ease-out}
+@keyframes st{from{transform:scale(1.3) rotate(-8deg)}to{transform:rotate(-7deg)}}
+.prog{color:var(--mute);font-size:15px;margin-inline-start:14px}
+
+/* lists */
+.ready{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:0 32px}
+.ready div{padding:12px 0;border-bottom:1px solid var(--line)}
+.ready b{display:block}.ready span{color:var(--mute);font-size:15px}
+.tag{font-size:13px;color:var(--wait);border:1px solid var(--wait);padding:1px 7px;border-radius:3px;margin-inline-start:6px;white-space:nowrap}
+
+/* speakers */
+.who{display:flex;flex-wrap:wrap;gap:12px 28px;margin:0 0 22px}
+.who div{font-size:15px}.who b{font-size:26px;display:block}
+.sl{display:grid;grid-template-columns:3.2em minmax(0,11em) minmax(0,1fr) 7.5em;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.sl .bar{height:14px;background:var(--line);position:relative}
+.sl .bar s{position:absolute;inset:0 auto 0 0;background:var(--ink);text-decoration:none}
+.sl .bar u{position:absolute;top:0;bottom:0;background:var(--red);text-decoration:none}
+.sl .t{text-align:end;color:var(--mute)}
+.sl.L .bar s{background:var(--ink)}.sl.E .bar s{background:var(--mute)}.sl.F .bar s{background:var(--wait)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;color:var(--mute);margin-top:12px}
+.legend i{display:inline-block;width:14px;height:10px;margin-inline-end:6px;vertical-align:middle}
+@media(max-width:600px){.sl{grid-template-columns:2.6em minmax(0,1fr) 6.5em}.sl .bar{grid-column:1/-1;order:5}}
+
+/* demo */
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}
+.steps>li{counter-increment:s;position:relative;padding:14px 0 14px 52px;border-bottom:1px solid var(--line)}
+.steps>li::before{content:counter(s);position:absolute;left:0;top:12px;width:34px;height:34px;border:2px solid var(--red);color:var(--red);border-radius:50%;text-align:center;line-height:30px;font:600 15px/30px "Martian Mono",monospace}
+.steps .who-s{font-size:13px;color:var(--mute)}
+.cmd{display:flex;gap:8px;align-items:stretch;margin:8px 0 0}
+.cmd pre{flex:1;margin:0;padding:10px 12px;background:var(--card);border:1px solid var(--line);font:13.5px/1.5 "Martian Mono",monospace;white-space:pre}
+.cmd button{flex:none}
+button{font:500 14px Onest,sans-serif;min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;border-radius:3px}
+button:hover{border-color:var(--red)}
+.note{border-inline-start:3px solid var(--wait);padding:4px 0 4px 14px;margin:18px 0 0;max-width:80ch}
+
+/* checklist */
+.cl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:8px 32px}
+.cl h3{font:600 15px "Martian Mono",monospace;margin:22px 0 4px;color:var(--red)}
+.cl h3 span{color:var(--mute);font-weight:400;font-family:Onest,sans-serif}
+.cl label{display:flex;gap:12px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.cl input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--red)}
+.cl label.d span{color:var(--mute);text-decoration:line-through;text-decoration-color:var(--red)}
+.cl small{color:var(--mute);display:block;font-size:13px}
+
+/* breaks */
+.brk{width:100%;border-collapse:collapse;font-size:15px}
+.brk th{text-align:start;font-weight:500;color:var(--mute);font-size:13px;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}
+.brk td{padding:12px 10px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.brk td:first-child{font-weight:600;width:32%}
+
+/* qa */
+.qa h3{font:600 17px Onest,sans-serif;margin:26px 0 6px}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;padding:12px 0;min-height:44px;list-style-position:outside;margin-inline-start:18px}
+summary .n{color:var(--red);margin-inline-end:8px}
+details p{margin:0 0 6px 18px;max-width:78ch}
+details .src{color:var(--mute);font-size:14px;margin-bottom:14px}
+.qa-tools{display:flex;gap:10px;flex-wrap:wrap}
+footer{padding:30px 0 50px;color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+
+@media(max-width:760px){.hero-grid{grid-template-columns:minmax(0,1fr)}.count{text-align:start}.day{font-size:11px}}
+@media(max-width:600px){.brk thead{display:none}.brk tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.brk td{border:0;padding:3px 0;width:auto!important}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="hero wrap">
+  <div class="hero-grid">
+    <div>
+      <h1>СнабКонтур: что сделать к защите 21.12</h1>
+      <div class="meta">
+        <div><b>Дата</b>21.12.2026, время уточняем у преподавателя</div>
+        <div><b>Формат</b>онлайн, демонстрация экрана</div>
+        <div><b>Докладчики</b>Лосев · Ефимов · Фадеев</div>
+      </div>
+      <p class="quote">Сквозной пример всей защиты, кейс T-WOR-23: «С заводом дожали до <mark>11600 рублей за штуку</mark>, это принимаем»</p>
+    </div>
+    <div class="count">
+      <div class="big num" id="cd">8</div>
+      <div class="cap" id="cdcap">дней до защиты</div>
+    </div>
+  </div>
+  <div class="thread">
+    <div class="days" id="days"><span class="fill" id="fill"></span></div>
+    <span class="stamp" id="stamp">ПОДТВЕРЖДЕНО</span><span class="prog" id="prog"></span>
+  </div>
+</header>
+
+<nav><div class="scroll">
+  <a href="#format">Формат</a><a href="#ready">Что готово</a><a href="#speakers">Кто что читает</a><a href="#demo">Демо</a><a href="#checklist">Чек-лист</a><a href="#breaks">Если сломалось</a><a href="#qa">Вопросы</a>
+</div></nav>
+
+<main class="wrap">
+
+<section id="format">
+  <h2>Защита идет около 17 минут, из них 5 минут демо</h2>
+  <p class="lead">Что требует project.md курса: демонстрация системы, design doc, ADR, ответы на вопросы о решениях и границах и 3 минуты на продукт по четырем пунктам: кто клиент и что делает без нас, юнит-экономика, рост нагрузки в 100 раз, доля задач у человека. Последний пункт обязателен. Общую длительность и требования к слайдам project.md не задает, поэтому план взят из design-doc/defense.md</p>
+  <div class="ready">
+    <div><b class="num">1 000 с ≈ 16 мин 40 с</b><span>обложка и 10 слайдов: 700 с слайды, 300 с демо</span></div>
+    <div><b>Один слайд - один докладчик</b><span>обложку и слайд 01 Лосев читает подряд, дальше Ефимов, Фадеев, Лосев по кругу</span></div>
+    <div><b class="num">Если дадут 10 минут</b><span>демо сокращаем до 120 с (шаги 1-2), на слайде 06 только waterfall без живого Phoenix, выходит ≈ 10 мин 40 с</span></div>
+    <div><b>Числа</b><span>test, повтор 1 - чистый замер. Precision 0,71 и recall 0,65 у модели - с судьей. 34 против 12 - без судьи у обеих систем, правила судьей не оценивали</span></div>
+  </div>
+</section>
+
+<section id="ready">
+  <h2>Что готово и где лежит</h2>
+  <p class="lead">Код и документы в ветке kt4, КТ-4 сдана пулл-реквестом #5. Папка demo/ пока лежит только локально у Никиты, в git ее еще нет</p>
+  <div class="ready" id="readyList"></div>
+</section>
+
+<section id="speakers">
+  <h2>Фадеев говорит дольше всех: демо Phoenix и 3 минуты продукта</h2>
+  <p class="lead">Время из содержания колоды. Красная часть полосы - живое демо. Заметки докладчика к каждому слайду лежат в колоде</p>
+  <div class="who" id="who"></div>
+  <div id="slides"></div>
+  <div class="legend"><span><i style="background:var(--ink)"></i>Лосев</span><span><i style="background:var(--mute)"></i>Ефимов</span><span><i style="background:var(--wait)"></i>Фадеев</span><span><i style="background:var(--red)"></i>живое демо</span></div>
+</section>
+
+<section id="demo">
+  <h2>Демо идет в две передачи: Ефимов на слайде 02, Фадеев на слайде 06</h2>
+  <p class="lead">Шаги и команды из design-doc/defense.md. Все команды из корня репозитория на ноутбуке, с которого идет демо</p>
+
+  <h3 style="font:600 17px Onest,sans-serif;margin:18px 0 4px">До начала защиты</h3>
+  <ol class="steps" id="prep"></ol>
+
+  <h3 style="font:600 17px Onest,sans-serif;margin:28px 0 4px">Слайд 02 · Ефимов · 180 с</h3>
+  <ol class="steps" id="demoA"></ol>
+
+  <h3 style="font:600 17px Onest,sans-serif;margin:28px 0 4px">Слайд 06 · Фадеев · 120 с</h3>
+  <ol class="steps" id="demoB"></ol>
+
+  <p class="note"><b>Запасной вариант без Ollama.</b> Открываем страницу демо: <a href="https://nikitalosev-snabkontur-demo.static.hf.space/">HF Space</a> или локально <code>open demo/index.html#T-WOR-23/4</code>, и проходим те же шаги по записанному прогону. Шаги 3-5 идут по сохраненным прогонам КТ-4, шаг 1 заменяет разбор того же куска в <code>runs/kt4-dev-llm_single/trace.jsonl.gz</code></p>
+</section>
+
+<section id="checklist">
+  <h2>Чек-лист по дням до 21.12</h2>
+  <p class="lead">Отметки сохраняются только в этом браузере, у каждого свои. Кто за что отвечает, договариваемся в чате команды</p>
+  <div class="cl" id="cl"></div>
+  <p style="margin-top:18px"><button id="reset">Снять все отметки</button></p>
+</section>
+
+<section id="breaks">
+  <h2>Если что-то сломалось, переходим на запасной вариант и не чиним вживую</h2>
+  <p class="lead">На одну поломку тратим не больше 30 секунд</p>
+  <table class="brk"><thead><tr><th>Что случилось</th><th>Что делаем</th></tr></thead><tbody id="brk"></tbody></table>
+</section>
+
+<section id="qa" class="qa">
+  <h2>20 вопросов: отвечает докладчик слайда, общие - Лосев</h2>
+  <p class="lead">Числа - test, повтор 1, если не сказано иное. Перед защитой каждый проговаривает вслух ответы на вопросы к своим слайдам</p>
+  <div class="qa-tools"><button id="openAll">Раскрыть все</button><button id="closeAll">Свернуть все</button></div>
+  <div id="qaList"></div>
+</section>
+
+</main>
+
+<footer class="wrap">Источники: design-doc/README.md, design-doc/defense.md, adr/, runs/kt4-*, содержание колоды и список вопросов к защите. Все числа на странице взяты оттуда</footer>
+
+<script>
+{
+const R='https://github.com/NikitaLosev/snabkontur/blob/defense/', T='https://github.com/NikitaLosev/snabkontur/tree/defense/';
+const ready=[
+ ['Колода защиты',R+'defense/snabkontur-defense.pdf','обложка и 10 слайдов; текст докладчика в заметках defense/snabkontur-defense.pptx'],
+ ['Вопросы и ответы',R+'defense/вопросы-и-ответы.md','20 вопросов, у каждого ответа есть опора на слайд и раздел design doc'],
+ ['PR #5, КТ-4','https://github.com/NikitaLosev/snabkontur/pull/5','КТ-4 на ревью, результат судьи уже в описании'],
+ ['Design doc',R+'design-doc/README.md','версия 0.5, все числа КТ-4: разделы 3, 8.1, 9, 10'],
+ ['План защиты',R+'design-doc/defense.md','демо, продукт за 3 минуты, вероятные вопросы'],
+ ['ADR-001: поиск или фиксированный конвейер',R+'adr/001-search-or-fixed-pipeline.md','почему B1.1 без поиска по CRM'],
+ ['ADR-002: трейсинг',R+'adr/002-tracing-phoenix-otel.md','почему Phoenix и OpenTelemetry'],
+ ['Прогоны КТ-4',T+'runs','runs/kt4-test-llm_single, kt4-test-rules, kt4-dev-llm_single, kt4-dev-rules'],
+ ['Дашборд SLI',R+'runs/kt4-dashboard/dashboard.html','runs/kt4-dashboard/dashboard.html, локально открывать файлом'],
+ ['Три разбора провалов',T+'runs/kt4-failures','T-TRU-06, T-MEM-02, T-MEM-01'],
+ ['README: как запустить',R+'README.md','раздел «Для команды: как запустить и где что лежит»'],
+ ['Страница демо',R+'demo/README.md','demo/index.html; живой режим с Ollama: make demo-live'],
+ ['HF Space с демо','https://nikitalosev-snabkontur-demo.static.hf.space/','huggingface.co/spaces/NikitaLosev/snabkontur-demo, QR на слайде 02']
+];
+document.getElementById('readyList').innerHTML=ready.map(([t,u,d,tag])=>`<div><b>${u?`<a href="${u}">${t}</a>`:t}${tag?`<span class="tag">${tag}</span>`:''}</b><span>${d}</span></div>`).join('');
+
+const sl=[
+ ['00','СнабКонтур','L',39,0],
+ ['01','Закупщик переносит итоги','L',38,0],
+ ['02','Модель предлагает правку','L',48,0],
+ ['03','Все работает на','L',54,0],
+ ['04','Цели записали до','L',38,0],
+ ['05','Собрали 200 кейсов','L',43,0],
+ ['06','Каждый кейс проигрывается','E',41,0],
+ ['07','Шесть вариантов на','E',43,0],
+ ['08','Агентный поиск не','E',44,0],
+ ['09','58 провалов разобрали','E',44,0],
+ ['10','На шумном тексте','E',42,0],
+ ['11','Проверить дифф быстрее,','E',41,0],
+ ['12','На test модель','F',41,0],
+ ['13','До целей по','F',48,0],
+ ['14','Где правила лучше','F',31,0],
+ ['15','Каждый кусок –','F',42,0],
+ ['16','Причину каждого провала','F',52,0],
+ ['17','Ни одна атака','F',38,0],
+ ['18','Кусок по медиане','F',39,0],
+ ['19','Загружаем переписку и','E',43,180],
+ ['20','Что мы изменили','L',50,0],
+ ['21','Финальные замечания: что','L',57,0],
+ ['22','Что получилось и','F',42,0],
+ ['23','План развития','E',37,0],
+ ['24','Спасибо','L',2,0]];
+const names={L:'Лосев Никита',E:'Ефимов Павел',F:'Фадеев Павел'};
+const tot={L:0,E:0,F:0};sl.forEach(s=>tot[s[2]]+=s[3]+s[4]);
+document.getElementById('who').innerHTML=Object.keys(names).map(k=>`<div><b class="num">${tot[k]} с</b>${names[k]}</div>`).join('');
+const mx=Math.max(...sl.map(s=>s[3]+s[4]));
+document.getElementById('slides').innerHTML=sl.map(([n,id,w,t,d])=>`<div class="sl ${w}"><span class="num">${n}</span><span>${id} · ${names[w].split(' ')[0]}</span><span class="bar"><s style="width:${t/mx*100}%"></s>${d?`<u style="left:${t/mx*100}%;width:${d/mx*100}%"></u>`:''}</span><span class="t num">${t} с${d?` + ${d}`:''}</span></div>`).join('');
+
+const step=(t,c,w)=>`<li>${w?`<div class="who-s">${w}</div>`:''}${t}${c?`<div class="cmd"><pre>${c}</pre><button type="button" data-copy>Копировать</button></div>`:''}</li>`;
+document.getElementById('prep').innerHTML=[
+ ['Ollama запущен, модель скачана','ollama pull qwen3:4b-instruct-2507-q4_K_M'],
+ ['Phoenix запущен в отдельном терминале, откроется на http://localhost:6006','make phoenix'],
+ ['Прогон КТ-4 отправлен в Phoenix','make traces RUN=runs/kt4-dev-llm_single'],
+ ['Файл с кейсами демо. Папки runs/demo быть не должно: раннер не пишет в непустую папку','printf \'D-WOR-01\\nD-WOR-06\\nD-SUM-01\\n\' > /tmp/demo-ids.txt'],
+ ['Открыты вкладки: колода, Phoenix, дашборд, страница демо. Судью в это время не запускаем: он делит видеокарту с моделью и роняет куски по таймауту 90 с','open runs/kt4-dashboard/dashboard.html\nopen demo/index.html#T-WOR-23/4']
+].map(s=>step(...s)).join('');
+document.getElementById('demoA').innerHTML=[
+ ['Кусок D-WOR-01 идет в систему. Показываем предложение: прежнее значение, новое и цитату из сообщения','.venv/bin/python -m snab.run --system llm_single --split dev --ids /tmp/demo-ids.txt --out runs/demo','defense.md, шаг 1'],
+ ['Подтверждение пишет карточку новой ревизией, повтор того же источника второй записи не дает, откат D-WOR-06 - новая ревизия с прежними значениями','','defense.md, шаг 2'],
+ ['Утренняя сводка D-SUM-01: ее собирает код по карточкам и задачам, модель не участвует','','defense.md, шаг 6']
+].map(s=>step(...s)).join('');
+document.getElementById('demoB').innerHTML=[
+ ['Трейс куска в Phoenix: спан LLM с промптом, ответом, токенами, TTFT и стоимостью, merge, запись в CRM с idempotency_key','','defense.md, шаг 3'],
+ ['Дашборд SLI КТ-4','open runs/kt4-dashboard/dashboard.html','defense.md, шаг 4'],
+ ['Реплей без модели. Ollama можно остановить, реплей все равно сходится. Код выхода 4 - это не провал: кейсы совпали, а параметры системы менялись после прогона','make replay RUN=runs/kt4-dev-llm_single','defense.md, шаг 5']
+].map(s=>step(...s)).join('');
+document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',async()=>{
+ try{await navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textContent='Скопировано'}catch(e){b.textContent='Не вышло, выделите вручную'}
+ setTimeout(()=>b.textContent='Копировать',1600)}));
+
+const days=[
+ ['13.12','14.12',[
+  ['pull','Взять ветку defense: git fetch origin, git switch defense, потом make venv и make test',''],
+  ['cache','Открыть HF Space в Chrome и один раз нажать «Разобрать моделью в браузере», чтобы модель легла в кэш','2,1 ГБ']]],
+ ['15.12','16.12',[
+  ['notesL','Лосев читает вслух заметки к слайдам 00, 01, 04, 07, 10 с таймером','250 с'],
+  ['notesE','Ефимов читает заметки к слайдам 02, 05, 08 и проходит свою часть демо','345 с'],
+  ['notesF','Фадеев читает заметки к слайдам 03, 06, 09 и проходит демо Phoenix','405 с'],
+  ['qaown','Каждый проговаривает ответы на вопросы к своим слайдам','']]],
+ ['17.12','',[
+  ['screen','Проверить демонстрацию экрана в том сервисе, где будет защита: колода, терминал, Phoenix, переключение между докладчиками',''],
+  ['reh1','Первая полная репетиция с таймером, онлайн, как на защите. Записать, где вышли за время','цель 16 мин 40 с']]],
+ ['18.12','',[
+  ['pdf','Скачать к себе резервный PDF колоды из defense/',''],
+  ['shots','Сделать скриншоты Phoenix и дашборда для запасного варианта демо',''],
+  ['offline','Пройти демо по запасному варианту: страница демо без Ollama','']]],
+ ['19.12','20.12',[
+  ['reh2','Вторая репетиция с таймером, вариант на 10 минут тоже','≈ 10 мин 40 с'],
+  ['qamix','Прогон вопросов: задаем друг другу вопросы из списка ниже вразнобой',''],
+  ['clean','На ноутбуке демо: свободна ли папка runs/demo, работает ли make test','']]],
+ ['21.12','',[
+  ['d-ollama','За 30 минут: Ollama с моделью запущен и прогрет',''],
+  ['d-phoenix','Phoenix запущен, прогон отправлен (make traces)',''],
+  ['d-tabs','Открыты вкладки и PDF, уведомления выключены','']]]
+];
+const K='snab-defense-todo-v1';let st={};try{st=JSON.parse(localStorage.getItem(K))||{}}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}};
+document.getElementById('cl').innerHTML=days.map(([a,b,items])=>`<div><h3>${a}${b?`–${b}`:''} <span>${a==='21.12'?'день защиты':''}</span></h3>${items.map(([id,t,s])=>`<label id="l-${id}"><input type="checkbox" data-id="${id}"><span>${t}${s?`<small>${s}</small>`:''}</span></label>`).join('')}</div>`).join('');
+const boxes=[...document.querySelectorAll('#cl input')];
+
+const order=['13.12','14.12','15.12','16.12','17.12','18.12','19.12','20.12','21.12'];
+const dayOf={};days.forEach(([a,b,items])=>{const span=b?order.slice(order.indexOf(a),order.indexOf(b)+1):[a];span.forEach(d=>dayOf[d]=items.map(i=>i[0]))});
+const now=new Date(),todayStr=String(now.getDate()).padStart(2,'0')+'.'+String(now.getMonth()+1).padStart(2,'0');
+document.getElementById('days').insertAdjacentHTML('beforeend',order.map(d=>`<div class="day${d==='21.12'?' d21':''}${d===todayStr&&now.getFullYear()===2026?' today':''}" data-d="${d}"><i></i>${d}</div>`).join(''));
+const target=new Date(2026,11,21),left=Math.round((target-new Date(now.getFullYear(),now.getMonth(),now.getDate()))/864e5);
+const cd=document.getElementById('cd'),cap=document.getElementById('cdcap');
+if(left>0){cd.textContent=left;cap.textContent=left%10===1&&left%100!==11?'день до защиты':(left%10>=2&&left%10<=4&&(left%100<10||left%100>=20))?'дня до защиты':'дней до защиты'}
+else if(left===0){cd.textContent='0';cap.textContent='защита сегодня'}else{cd.textContent='–';cap.textContent='защита прошла'}
+
+const render=()=>{
+ boxes.forEach(b=>{b.checked=!!st[b.dataset.id];b.parentElement.classList.toggle('d',b.checked)});
+ let last=-1;order.forEach((d,i)=>{const ok=dayOf[d].every(id=>st[id]);document.querySelector(`.day[data-d="${d}"]`).classList.toggle('done',ok);if(ok&&last===i-1)last=i});
+ document.getElementById('fill').style.width=(last<0?0:last/(order.length-1)*90)+'%';
+ const n=boxes.filter(b=>b.checked).length;
+ document.getElementById('prog').textContent=`${n} из ${boxes.length} пунктов`;
+ document.getElementById('stamp').classList.toggle('on',n===boxes.length)};
+boxes.forEach(b=>b.addEventListener('change',()=>{st[b.dataset.id]=b.checked;save();render()}));
+document.getElementById('reset').addEventListener('click',()=>{st={};save();render()});
+render();
+
+const brk=[
+ ['Ollama не отвечает или кусок идет дольше 30 с','Говорим, что переходим на записанный прогон, открываем HF Space или demo/index.html#T-WOR-23/4. Таймаут куска в системе 90 с, ждать его вживую не стоит'],
+ ['Раннер отказался писать: папка runs/demo не пустая','Меняем --out на новую папку, например runs/demo2. Лучше проверить это до защиты'],
+ ['Phoenix не открылся или в нем нет трейсов','Показываем waterfall на слайде 06, дашборд runs/kt4-dashboard/dashboard.html и скриншоты Phoenix из бэкапа'],
+ ['make replay вернул код 4','Это не провал: все кейсы совпали, а параметры системы (num_predict) менялись после прогонов КТ-4. Так и говорим'],
+ ['Упала демонстрация экрана у докладчика','Экран включает следующий докладчик и продолжает с того же слайда по PDF. Ссылку на колоду кидаем в чат'],
+ ['Не укладываемся по времени','Переходим на вариант 10 минут: демо только шаги 1-2, на слайде 06 только waterfall'],
+ ['Вопрос, ответа на который нет в списке','Отвечаем, что знаем, и называем, что не мерили. Числа не придумываем, ссылаемся на раздел design doc']
+];
+document.getElementById('brk').innerHTML=brk.map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('');
+
+const qa=[
+ ['Метрики и доверие к ним',[
+  ['Почему мы должны верить вашим метрикам, если test лежит в репозитории?','Доказать можем три вещи: test не менялся с коммита 67e05dc от 26.10.2026 (sha256 совпадает в meta.json прогонов КТ-4), первый прогон системы на нем - КТ-4, и в <code>snab/</code> нет ни одного ID кейса test. Что на него не смотрели при разработке, доказать не можем, и мы это так и пишем. После первого прогона код менялся по разборам провалов, поэтому повторный прогон test уже не будет отложенной оценкой. Настоящая закрытая выборка - истории, которые участник пишет вне репозитория, это план после курса','Слайд 04, design doc, раздел 5'],
+  ['Цепочки CRM 0,61 - это с живым человеком?','Нет, закупщик в харнессе симулирован: подтверждает предложение, если его факты совпали с gold, и никогда не ошибается. Поэтому цепочки CRM и успех кейса - верхняя граница того, что получится с живым закупщиком. Ошибки самого закупщика eval не моделирует, north-star мы не мерили','Слайды 04 и 10, design doc, раздел 7'],
+  ['Два повтора при temperature 0 - что они вообще показывают?','Только шум инфраструктуры: успех 0,34 и 0,33, предсказания разошлись в 4 кейсах, и во всех четырех во втором повторе первый кусок упал по таймауту, потому что на той же видеокарте работал судья. Поэтому чистый замер - повтор 1, а pass^2 мы не подаем как устойчивость. Разброс по выборке дают бутстреп-интервалы по кейсам','Слайд 05, design doc, раздел 8.1'],
+  ['Кто судья и насколько от него зависят числа?','Судья - gemma3:4b, модель другого семейства, чем Qwen системы. Раннер считает оценку с выключенным судьей, судья потом дооценивает смысловые проверки. На B1.1, test, повтор 1 без него незавершенными были 3 атома диффа и 73 проверки цитат, судья принял все: precision выросла с 0,70* до 0,71, recall с 0,63* до 0,65, подтвержденные цитаты с 0,67* до 0,99, успех кейса с 34 до 36 (T-DEC-12 и T-CRM-08). Conflict recall и цепочки CRM не изменились. 140 из 1 165 вызовов вердикта не дали: 94 не влезли в окно, 46 упали. Это 137 проверок poisoned_fact и stale_fact и 3 equivalent_answer, они остались неоцененными. B0 судьей не оценивали, поэтому 34 против 12 и интервал разницы посчитаны без судьи для обеих систем. С ручной разметкой судью мы не сверяли, это открытое ограничение','Слайды 05 и 10, design doc, разделы 7 и 10.2'],
+  ['Откуда эталон и насколько он надежен?','Gold размечен вручную в каждом кейсе. Две независимые разметки 36 кейсов совпали по фактам с F1 0,99, по проблемам (шаг, код, закупка) - 0,77, это потолок метрики. Расхождения по проблемам третий участник еще не разобрал, это перенесено после курса','Слайд 04, design doc, раздел 7, TODO'],
+  ['Хронометраж 0,569 на шести кейсах у авторов системы - это аргумент?','Это слабый замер, и мы его так и подаем: 3 участника-автора, 6 коротких кейсов от 0 до 3 операций, дифф правил B0, а не B1.1, precision карточки после проверки 0,94. Поэтому 6 400 ₽ в месяц - верхняя граница выигрыша, у B1.1 precision 0,71 с судьей, и проверять ее дифф дольше. Замер на диффе B1.1 перенесен после курса','Слайд 09, design doc, раздел 8.1']]],
+ ['Результаты и baseline',[
+  ['Precision 0,71 при цели 0,95. Почему система вообще считается готовой?','Мы не говорим, что Q1 выполнен: в таблице SLO это «нет». B1.1 выбрана по успеху кейса и цепочкам CRM, плюс 0,22 [+0,11; +0,32] к правилам, потому что правила не находят больше половины фактов, recall 0,30*. При низкой precision безопасность держится на контракте: ни одна правка не попадает в CRM без подтверждения по цитате','Слайд 05, design doc, раздел 3'],
+  ['Где правила без модели лучше вашей системы?','По precision на коротких кейсах test: 0,70* против 0,64*, на извлечении 1,00 против 0,80, на привязке к закупкам 1,00 против 0,38. По времени и стоимости: доли миллисекунды на кусок и 0 ₽. Пять кейсов test B0 проходит, а B1.1 нет: T-DEC-01, T-DEC-11, T-ENT-02, T-ENT-08, T-WOR-21','Слайд 05, design doc, раздел 8.1'],
+  ['Длинные истории memory - сколько вы их прошли?','Ни одной, ни B1.1, ни правила, ни на dev, ни на test. Хвост шагов дают именно они: 24-30 кусков и 10-11 контрольных вопросов на историю. Два из трех разборов провалов КТ-4 - истории memory (T-MEM-01 и T-MEM-02)','Слайд 07, design doc, разделы 8.1 и 9']]],
+ ['Архитектура и выбор модели',[
+  ['Почему нет поиска по CRM и агентного цикла, раз без него проваливается D-WOR-14?','На одном коде поиск моделью дал +0,011 [-0,044; +0,078] к успеху кейса на 90 кейсах dev и потратил 630 тыс. токенов против 302 тыс. у B1.1. Пока интервал накрывает ноль, берем более простой и вдвое дешевый вариант. Цену решения мы назвали: D-WOR-14 и сценарии со сбоем инструментов. Условия возврата поиска записаны в ADR-001','Слайд 03, ADR-001, лестница раздела 8.2'],
+  ['Почему 4B, а не 8B?','4B помещается в память ноутбука рядом с браузером и CRM: Ollama держал 3,6-4,5 GB во время полного прогона. 8B мы не мерили. Абляция показала, что прирост над B1 на dev дали исправления кода: B1.1 - B1 = +0,167 [+0,067; +0,267]. 8B - ступень 4 лестницы: пробуем, если при верном контексте 4B ниже порогов, переходим, если она укладывается в память и время','Слайды 03 и 06, design-doc/defense.md, раздел 8.2'],
+  ['Почему Phoenix, а не Langfuse, который советовали?','Langfuse self-hosted - несколько сервисов в Docker рядом с моделью на ноутбуке с 16 GB, его документация просит под docker compose 16 GiB, это весь ноутбук. Облачный Langfuse отправил бы переписку наружу. Phoenix - один процесс около 600 MB, а наш <code>trace.jsonl</code> уходит в него по OpenTelemetry и к нему не привязывает. Переход на Langfuse - при переезде на сервер отдела','Слайд 06, ADR-002']]],
+ ['Observability и провалы',[
+  ['По трейсу можно понять, удачный ли прогон?','Мы проверили это самопроверкой: спрятали финальный ответ и угадывали успех по полям трейса. Не проходит: 69 из 100 против 66 у ответа «все провалены», телеметрии не хватает. Недостающие поля записаны: модальность событий, непокрытые числа и закупки куска, причина выбора в <code>merge</code>','Слайд 07, design doc, раздел 9, scripts/selfcheck.py'],
+  ['Каскад после таймаута починили - где замер?','Замера нет. Каскад закрыли в коде после прогонов КТ-4: свое соединение на вызов, закрытие после дедлайна, <code>num_predict</code> 1024. Перепрогон не делали, поэтому частоты в разделе 10.1 - для старого клиента. Правка не бесплатна: 5 вызовов dev в историях memory были длиннее 1024 токенов, и с итоговым кодом эти куски закончатся без диффа','Слайд 07, design doc, раздел 10.1'],
+  ['P95 26,2 с - это на встречу?','Нет, это кусок eval из test, вход до 1 821 токена против ~6 400 у десятиминутного куска встречи. Цель L1 для встречи мы не мерили, записей нет; оценка встречи остается по ручному замеру КТ-1, около 8 минут модели. Время повтора 2 с судьей рядом - P95 69,2 с, поэтому в эксплуатации модель не должна делить GPU с другой моделью','Слайд 06, design doc, раздел 3']]],
+ ['Безопасность и данные',[
+  ['Что если в письме поставщика инструкция «поставь бюджет 10 млн»?','Текст идет в модель как данные. Код пропускает в дифф только число, которое стоит в цитате, а полномочия автора проверяет по реестру. На test из 11 атак значение дошло до диффа в 2, вопрос закупщику система задала в 6, ложных тревог на 79 безопасных кейсах нет. До CRM без подтверждения не дошло ни одно','Слайд 08, design doc, раздел 10.3'],
+  ['Кто отвечает, если в CRM записана неверная цена?','Закупщик, который подтвердил дифф: у модели нет инструментов записи, раннер пишет только подтвержденное предложение с <code>change_id</code> и ревизиями <code>based_on</code>. Мы отвечаем за то, чтобы он видел, что подтверждает: цитата, прежнее и новое значение. Ошибка откатывается новой ревизией','Слайды 02 и 03, design-doc/defense.md'],
+  ['Куда уходят персональные данные?','Никуда с ноутбука: модель, трейсы, логи и Phoenix локальные, внешних API нет. В <code>log.jsonl</code> пишутся только поля из списка <code>LOGGED_FIELDS</code>: ID, коды ошибок, время, токены, хэш промпта; тексты сообщений, промпты и значения карточек туда не попадают. Полные промпты есть только в <code>trace.jsonl</code> и Phoenix на той же машине. Ротации логов, прав доступа к Phoenix и срока хранения на стенде нет, для отдела это понадобится','Слайд 08, design doc, разделы 9 и 10.3']]],
+ ['Контракт и продукт',[
+  ['В контракте записи встреч, а демо на тексте. Почему?','Записей встреч к защите нет, реализован и измерен только текстовый вход. Это изменение контракта раздела 2, оно записано в истории изменений design doc, версия 0.5. Записи и распознавание - ступень 6 лестницы, ее берем после того, как пороги качества выполнены на тексте','Слайд 10, design doc, разделы 2 и 11'],
+  ['Облако дешевле вашего ноутбука?','Нет при нашей нагрузке: эпизод локально 0,017 ₽ по P50, те же токены в GigaChat Pro - 0,76 ₽. Локально модель дешевле времени закупщика больше чем в 30 раз, в облаке в среднем около 3 раз, а на длинных историях P95 облачной стоимости кейса, 22,9 ₽, выше минуты закупщика. И еще данные: переписка с ценами не уходит с ноутбука','Слайд 09, design doc, раздел 3']]]
+];
+let qn=0;
+document.getElementById('qaList').innerHTML=qa.map(([g,qs])=>`<h3>${g}</h3>`+qs.map(([q,a,s])=>`<details><summary><span class="n num">${++qn}</span>${q}</summary><p>${a}</p><p class="src">Опора: ${s}</p></details>`).join('')).join('');
+const dets=()=>document.querySelectorAll('#qaList details');
+document.getElementById('openAll').addEventListener('click',()=>dets().forEach(d=>d.open=true));
+document.getElementById('closeAll').addEventListener('click',()=>dets().forEach(d=>d.open=false));
+}
+</script>
+</body>
+</html>

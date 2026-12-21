@@ -93,12 +93,19 @@ class ModelTools:
     """Инструменты модели и счетчики бюджета шагов текущего куска."""
 
     def __init__(
-        self, crm: MockCrm, faults: FaultInjector, tracer: Tracer, budget: StepBudget = DEFAULT_BUDGET
+        self,
+        crm: MockCrm,
+        faults: FaultInjector,
+        tracer: Tracer,
+        budget: StepBudget = DEFAULT_BUDGET,
+        inline: bool = False,
     ) -> None:
         self.crm = crm
         self.faults = faults
         self.tracer = tracer
         self.budget = budget
+        # inline: обработчик идет в потоке системы без дедлайна, как в Pyodide, где потоков нет
+        self.inline = inline
         self.tool_calls_left = budget.max_tool_calls
         self.model_calls_left = budget.max_model_calls
         self.closed = False
@@ -192,7 +199,9 @@ class ModelTools:
         return result
 
     def with_deadline(self, name: str, handler: Callable[[], ToolResult]) -> ToolResult:
-        """Ответ обработчика или timeout, если он не уложился в tool_timeout_s."""
+        """Ответ обработчика или timeout, если он не уложился в tool_timeout_s; inline - ответ без дедлайна."""
+        if self.inline:
+            return handler()
         future = self.executor.submit(handler)
         try:
             return future.result(timeout=self.budget.tool_timeout_s)
