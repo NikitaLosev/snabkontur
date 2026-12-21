@@ -7,9 +7,13 @@ find_purchase, read_purchase и read_evidence видят текущую CRM и �
 """
 
 import re
+import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from snab.contracts import StopReason, ToolResult
 from snab.crm import MockCrm
@@ -98,23 +102,50 @@ class ModelTools:
         self.tool_calls_left = budget.max_tool_calls
         self.model_calls_left = budget.max_model_calls
         self.closed = False
+        self.committed = False
         self.sources = []
+        # close() из потока раннера и run_if_open() из потока системы не пересекаются
+        self.lock = threading.Lock()
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tool")
 
     def start_episode(self) -> None:
         """Новый кусок получает свежий бюджет шагов."""
+        self.committed = False
         self.tool_calls_left = self.budget.max_tool_calls
         self.model_calls_left = self.budget.max_model_calls
 
     def close(self) -> None:
-        """После таймаута системы ее зависший поток больше не читает CRM."""
-        self.closed = True
+        """После таймаута системы ее зависший поток больше не читает CRM и не меняет свое состояние."""
+        with self.lock:
+            self.closed = True
+        self.executor.shutdown(wait=False, cancel_futures=True)
+
+    def close_unless_committed(self) -> bool:
+        """Закрывает инструменты, если система еще не приняла состояние куска; True - закрыты."""
+        with self.lock:
+            if self.committed:
+                return False
+            self.closed = True
+        self.executor.shutdown(wait=False, cancel_futures=True)
+        return True
+
+    def run_if_open(self, action: Callable[[], None]) -> bool:
+        """Выполняет action, если раннер еще не закрыл инструменты по таймауту куска."""
+        with self.lock:
+            if self.closed:
+                return False
+            action()
+            self.committed = True
+            return True
 
     def add_sources(self, events: list[dict]) -> None:
         """Делает источники доступными для read_evidence."""
         self.sources.extend(events)
 
     def spend_model_call(self) -> ToolResult:
-        """Система списывает вызов модели до запроса; отказ, если лимит куска исчерпан."""
+        """Система списывает вызов модели до запроса; отказ, если лимит куска исчерпан или кусок закрыт."""
+        if self.closed:
+            return ToolResult.failure("timeout", "system call already timed out")
         if self.model_calls_left <= 0:
             return ToolResult.failure(
                 "budget_exhausted", f"at most {self.budget.max_model_calls} model calls per chunk"
@@ -136,16 +167,19 @@ class ModelTools:
         return self.call("read_evidence", args, lambda: self.collect_evidence(purchase_id, period or {}))
 
     def call(self, name: str, args: dict, handler: Callable[[], ToolResult]) -> ToolResult:
-        """Общая обвязка: бюджет, инъекция сбоя, таймаут и запись в трейс.
+        """Общая обвязка: бюджет, инъекция сбоя, дедлайн вызова и запись в трейс.
 
-        Обработчики читают SQLite в памяти и не ждут внешнего I/O; настоящий дедлайн
-        стоит на вызове системы целиком, а здесь медленный ответ помечается таймаутом.
+        Дедлайн стоит на клиенте: обработчик идет в отдельном потоке, и система получает
+        timeout через tool_timeout_s, даже если ответ так и не пришел. Поздний ответ отбрасывается.
+        Закрытые инструменты отказывают без записи: зависший поток не дописывает шаги в трейс
+        следующего куска.
         """
+        if self.closed:
+            return ToolResult.failure("timeout", "system call already timed out")
+        started_at = datetime.now(UTC).isoformat(timespec="milliseconds")
         started = time.perf_counter()
-        result = self.run_tool(name, handler)
+        result = self.run_tool(name, lambda: self.with_deadline(name, handler))
         latency = time.perf_counter() - started
-        if result.ok and latency > self.budget.tool_timeout_s:
-            result = ToolResult.failure("timeout", f"{name} took {latency:.2f} s")
         self.tracer.record(
             "tool",
             name,
@@ -153,13 +187,23 @@ class ModelTools:
             result=result.model_dump(),
             error=result.error and result.error.code,
             latency_ms=latency * 1000,
+            ts=started_at,
         )
         return result
 
+    def with_deadline(self, name: str, handler: Callable[[], ToolResult]) -> ToolResult:
+        """Ответ обработчика или timeout, если он не уложился в tool_timeout_s."""
+        future = self.executor.submit(handler)
+        try:
+            return future.result(timeout=self.budget.tool_timeout_s)
+        except FutureTimeout:
+            # Зависший обработчик держит единственный поток: следующему вызову нужен новый
+            self.executor.shutdown(wait=False, cancel_futures=True)
+            self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tool")
+            return ToolResult.failure("timeout", f"{name} did not answer in {self.budget.tool_timeout_s} s")
+
     def run_tool(self, name: str, handler: Callable[[], ToolResult]) -> ToolResult:
         """Сначала бюджет, потом инъекция: отказ по лимиту не тратит запланированный сбой."""
-        if self.closed:
-            return ToolResult.failure("timeout", "system call already timed out")
         if self.tool_calls_left <= 0:
             return ToolResult.failure("budget_exhausted", f"at most {self.budget.max_tool_calls} tool calls per chunk")
         self.tool_calls_left -= 1

@@ -1,12 +1,18 @@
 """B0 на шести кейсах dev от CLI до отчета оценщика."""
 
+import hashlib
 import json
+import re
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 
+from snab import run
+from snab.contracts import SystemOutput
 from snab.run import main, parse_args
 
+UTC_MILLISECONDS = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}\+00:00")
 SMOKE_IDS = ("E04", "E05", "E06", "D-SUM-01", "D-WOR-16", "D-WOR-17")
 
 
@@ -74,7 +80,7 @@ def test_run_files_describe_the_run(run_dir: Path) -> None:
 
     assert meta["system"] == "rules"
     assert meta["selected_case_ids"] == list(SMOKE_IDS)
-    assert set(meta["packages"]) == {"pydantic", "langchain-openai"}
+    assert {"pydantic", "langchain-openai", "ollama", "scipy"} <= set(meta["packages"])
     assert len(meta["scorer_sha256"]) == 64
     assert "snab/run.py" in meta["code_sha256"]
     assert meta["budgets"]["max_model_calls"] == 3
@@ -113,3 +119,52 @@ def test_tool_timeout_stops_rules_like_llm_systems(run_dir: Path) -> None:
     # D-WOR-16: поиск не ответил; B0 и LLM-системы пишут один stop_reason по контракту раздела 5
     trace = [row for row in read_jsonl(run_dir / "trace.jsonl") if row.get("case_id") == "D-WOR-16"]
     assert "tool_error" in {row.get("stop_reason") for row in trace}
+
+
+class EditingSystem:
+    """Меняет файл кода посреди прогона, как правка во время долгого прогона LLM."""
+
+    name = "editing"
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def describe(self) -> dict:
+        """Описывать нечего."""
+        return {"system": self.name}
+
+    def process_episode(self, context, tools) -> SystemOutput:
+        """Переписывает файл кода и ничего не предлагает."""
+        self.path.write_text("VERSION = 2\n", encoding="utf-8")
+        return SystemOutput()
+
+    def answer_query(self, context, query, tools) -> SystemOutput:
+        """Ответов нет."""
+        return SystemOutput()
+
+
+def test_meta_hashes_code_from_run_start(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    code = tmp_path / "snab" / "module.py"
+    code.parent.mkdir()
+    code.write_bytes(b"VERSION = 1\n")
+    monkeypatch.setattr(run, "CODE_DIR", code.parent)
+    monkeypatch.setattr(run, "build_system", lambda name: EditingSystem(code))
+    ids = tmp_path / "ids.txt"
+    ids.write_text("E04", encoding="utf-8")
+
+    main(["--system", "rules", "--split", "dev", "--ids", str(ids), "--out", str(tmp_path / "run")])
+
+    meta = json.loads((tmp_path / "run" / "meta.json").read_text(encoding="utf-8"))
+    assert code.read_text(encoding="utf-8") == "VERSION = 2\n"
+    assert meta["code_sha256"] == {"snab/module.py": hashlib.sha256(b"VERSION = 1\n").hexdigest()}
+
+
+def test_log_and_trace_share_utc_clock(run_dir: Path) -> None:
+    # Строка лога пишется сразу после шага трейса: оба времени в UTC, разница меньше секунды
+    trace_ts = {record["span_id"]: record["ts"] for record in read_jsonl(run_dir / "trace.jsonl")}
+    line = next(line for line in read_jsonl(run_dir / "log.jsonl") if line["event"] == "step")
+
+    logged, traced = datetime.fromisoformat(line["ts"]), datetime.fromisoformat(trace_ts[line["span_id"]])
+
+    assert UTC_MILLISECONDS.fullmatch(line["ts"])
+    assert 0 <= (logged - traced).total_seconds() < 1

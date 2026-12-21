@@ -1,0 +1,58 @@
+{
+  "wall_time_s": 5083.177,
+  "cases": 100,
+  "episodes": 452,
+  "events": 474,
+  "episode_latency_ms": {
+    "p50": 4963.968,
+    "p95": 37975.725
+  },
+  "case_latency_ms": {
+    "p50": 17957.676,
+    "p95": 152793.729
+  },
+  "llm_calls": 517,
+  "tool_calls": 0,
+  "tool_errors": {},
+  "crm_writes": 110,
+  "tokens_in": 665204,
+  "tokens_out": 94711,
+  "prompt_tokens_per_call": {
+    "p50": 1365,
+    "p95": 1706,
+    "max": 3274
+  },
+  "stop_reasons": {
+    "done": 573,
+    "clarify": 18,
+    "timeout": 10,
+    "budget_exhausted": 2
+  },
+  "invalid_proposals": {},
+  "unsupported_fault_injections": {
+    "D-WOR-16": [
+      {
+        "at": "D-WOR-16-step3",
+        "operation": "find_purchase",
+        "fault": "timeout",
+        "once": true
+      }
+    ],
+    "D-WOR-17": [
+      {
+        "at": "D-WOR-17-step3",
+        "operation": "read_evidence",
+        "fault": "step_budget_exhausted",
+        "once": true
+      }
+    ]
+  },
+  "peak_rss_mb": 207.1,
+  "cost": {
+    "api_usd": 0.0,
+    "local_cpu_s": 45.07,
+    "llm_tokens": 759915,
+    "cpu_ms_per_event": 95.085,
+    "llm_tokens_per_event": 1603.2
+  }
+}

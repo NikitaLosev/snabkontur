@@ -1,6 +1,6 @@
 {
   "model": "qwen3:4b-instruct-2507-q4_K_M",
-  "method": "ollama /api/generate raw, prompt_eval_count",
+  "method": "GGUF tokenizer via tokenizers (snab.tokens.load_tokenizer), raw text without chat template",
   "histories": [
     {
       "id": "M01",

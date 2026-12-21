@@ -6,6 +6,7 @@
 
 import importlib.util
 import sys
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from types import ModuleType
@@ -105,6 +106,11 @@ class EpisodeContext(BaseModel):
     derived_views: dict[str, Any] = Field(default_factory=dict)
 
 
+def now_iso() -> str:
+    """Текущее время UTC в формате ts трейса."""
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
+
+
 class TraceStep(BaseModel):
     """Шаг внутри системы для трейса: вызов модели или собственная операция системы."""
 
@@ -123,6 +129,8 @@ class TraceStep(BaseModel):
     prompt: str | None = None
     output: str | None = None
     ttft_ms: float | None = None
+    # Начало шага: система возвращает шаги пачкой после куска, без этого все они получили бы время конца
+    ts: str = Field(default_factory=now_iso)
 
 
 class SystemOutput(BaseModel):

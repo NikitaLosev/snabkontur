@@ -1,0 +1,3264 @@
+{
+  "definitions": {
+    "episode": "корневой шаг process_episode или answer_query и его дочерние записи; один эпизод - один trace_id",
+    "e2e_latency": "latency_ms корневого шага: время вызова системы под дедлайном раннера",
+    "ttft": "ttft_ms вызова модели: время до первого токена ответа; считается только по вызовам, где первый токен пришел",
+    "ttft_no_first_token": "вызовы модели без первого токена до дедлайна: ttft_ms пуст и error timeout / все вызовы модели; в распределение TTFT они не входят, поэтому его хвост занижен на эту долю",
+    "percentile": "ближайший ранг, как snab.run.percentile и summary.json",
+    "cost": "local_cost_rub по latency_ms и cloud_cost_rub по токенам из snab/cost.py, сумма вызовов модели",
+    "escalation": "эпизоды со stop_reason clarify: вопрос закупщику",
+    "failure": "эпизоды со stop_reason budget_exhausted, timeout, invalid_output или tool_error",
+    "tool_errors": "записи kind=tool с непустым error / все записи kind=tool",
+    "crm_errors": "ошибки операций CRM: записи kind=crm с error conflict или write_failed / все записи kind=crm (действия закупщика approve, edit_then_approve, reject, undo, manual_edit, rebuild_summary)",
+    "approve_not_found": "закупщик не нашел предложение: approve и edit_then_approve с error not_found / все approve и edit_then_approve; это промах извлечения, а не сбой CRM, поэтому в ошибки CRM не входит",
+    "by_repeat": "те же SLI по записям одного повтора; столбец все повторы - по записям всех повторов вместе",
+    "steps": "дочерние записи эпизода + корневой шаг; на кейс - сумма по эпизодам кейса и повтора",
+    "input_by_position": "по номеру эпизода в кейсе: среднее максимального tokens_in вызовов модели эпизода и максимального estimated_tokens сборщика контекста",
+    "trimming": "срабатывания правила вытеснения: эпизоды, где хотя бы в одном вызове модели cards_omitted не пуст или quotes_dropped > 0 / эпизоды с вызовами модели, у которых есть context",
+    "irrelevant_context": "доля шагов с нерелевантным фрагментом в контексте: вызовы модели по куску, где среди cards_shown есть закупка, не упомянутая в куске, / вызовы по куску, который упоминает хотя бы одну закупку. Текст куска - тексты events первого сообщения user. Закупка упомянута, как ее ранжирует сборщик контекста snab.systems.llm.trim_request: номер P-... есть в тексте или relevance карточки по тексту больше нуля, то есть слово любого текстового поля карточки, включая поставщика, совпало со словом текста. Вызовы answer не входят: вопрос закупщика относится к текущему состоянию и по тексту не говорит, какая карточка лишняя",
+    "no_reference": "без явной ссылки на закупку: вызовы по куску, в котором нет ни номера закупки, ни слова карточки, / все вызовы по куску с context; в долю нерелевантных они не входят, потому что по тексту не видно, какая карточка нужна",
+    "tool_hits": "вызовы find_purchase и read_evidence с ok и непустым candidates или fragments / вызовы с записанным result; ambiguous и not_found - промах"
+  },
+  "runs": [
+    {
+      "name": "kt4-test-llm_single",
+      "source": "trace.jsonl",
+      "records": 3658,
+      "cases": 200,
+      "episodes": 1192,
+      "ttft_ms": {
+        "n": 996,
+        "mean": 1995.3846,
+        "p50": 1578.75595799851,
+        "p95": 4336.112582997885,
+        "max": 53190.951707998465
+      },
+      "ttft_no_first_token": {
+        "numerator": 6,
+        "denominator": 1002,
+        "value": 0.006
+      },
+      "latency_ms": {
+        "process_episode": {
+          "n": 904,
+          "mean": 13288.1326,
+          "p50": 6862.167,
+          "p95": 53734.371,
+          "max": 90044.745
+        },
+        "answer_query": {
+          "n": 288,
+          "mean": 1498.5988,
+          "p50": 0.629,
+          "p95": 7587.101,
+          "max": 12564.491
+        }
+      },
+      "cost_rub": {
+        "local": {
+          "total": 59.9038,
+          "per_episode": {
+            "n": 1192,
+            "mean": 0.0503,
+            "p50": 0.02510192724841027,
+            "p95": 0.2138168474271147,
+            "max": 0.43373712284713617
+          },
+          "per_case": {
+            "n": 200,
+            "mean": 0.2995,
+            "p50": 0.0697334652028834,
+            "p95": 1.793686616232681,
+            "max": 2.871808845718893
+          }
+        },
+        "cloud": {
+          "total": 755.7,
+          "per_episode": {
+            "n": 1192,
+            "mean": 0.634,
+            "p50": 0.76,
+            "p95": 1.005,
+            "max": 1.1415
+          },
+          "per_case": {
+            "n": 200,
+            "mean": 3.7785,
+            "p50": 0.8285,
+            "p95": 22.901999999999997,
+            "max": 25.3995
+          }
+        }
+      },
+      "stop_reasons": {
+        "escalation": {
+          "numerator": 40,
+          "denominator": 1192,
+          "value": 0.0336
+        },
+        "failure": {
+          "numerator": 10,
+          "denominator": 1192,
+          "value": 0.0084
+        },
+        "by_reason": {
+          "done": 1142,
+          "clarify": 40,
+          "timeout": 6,
+          "budget_exhausted": 4
+        }
+      },
+      "tool_errors": {
+        "share": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "by_error": {}
+      },
+      "crm": {
+        "errors": {
+          "numerator": 8,
+          "denominator": 348,
+          "value": 0.023
+        },
+        "approve_not_found": {
+          "numerator": 102,
+          "denominator": 320,
+          "value": 0.3187
+        },
+        "by_error": {
+          "approve not_found": 100,
+          "undo conflict": 2,
+          "approve conflict": 2,
+          "approve write_failed": 2,
+          "manual_edit conflict": 2,
+          "undo not_found": 2,
+          "edit_then_approve not_found": 2
+        }
+      },
+      "steps": {
+        "per_episode": {
+          "n": 1192,
+          "mean": 2.75,
+          "p50": 3,
+          "p95": 3,
+          "max": 3
+        },
+        "llm_calls_per_episode": {
+          "n": 1192,
+          "mean": 0.8406,
+          "p50": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "per_case": {
+          "n": 200,
+          "mean": 16.39,
+          "p50": 3,
+          "p95": 92,
+          "max": 104
+        }
+      },
+      "memory": {
+        "input_by_position": [
+          {
+            "position": "1",
+            "episodes": 190,
+            "tokens_in_mean": 1320.7,
+            "estimated_tokens_mean": 1676.1
+          },
+          {
+            "position": "2",
+            "episodes": 78,
+            "tokens_in_mean": 1344.4,
+            "estimated_tokens_mean": 1677.9
+          },
+          {
+            "position": "3",
+            "episodes": 72,
+            "tokens_in_mean": 1323.6,
+            "estimated_tokens_mean": 1647.1
+          },
+          {
+            "position": "4-5",
+            "episodes": 140,
+            "tokens_in_mean": 1385.9,
+            "estimated_tokens_mean": 1715.8
+          },
+          {
+            "position": "6-10",
+            "episodes": 106,
+            "tokens_in_mean": 1432.3,
+            "estimated_tokens_mean": 1759.1
+          },
+          {
+            "position": "11-20",
+            "episodes": 200,
+            "tokens_in_mean": 1573.1,
+            "estimated_tokens_mean": 1947.1
+          },
+          {
+            "position": "21+",
+            "episodes": 216,
+            "tokens_in_mean": 1105.4,
+            "estimated_tokens_mean": 1323.1
+          }
+        ],
+        "tokens_in_max": 1821,
+        "estimated_tokens_max": 2168,
+        "trimming": {
+          "numerator": 0,
+          "denominator": 1002,
+          "value": 0.0
+        },
+        "irrelevant_context": {
+          "numerator": 64,
+          "denominator": 794,
+          "value": 0.0806
+        },
+        "no_reference": {
+          "numerator": 106,
+          "denominator": 900,
+          "value": 0.1178
+        },
+        "tool_hits": {
+          "find_purchase": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          },
+          "read_evidence": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          }
+        }
+      },
+      "histograms": {
+        "process_episode": [
+          {
+            "label": "0 мс-1 мс",
+            "tick": "0 мс",
+            "count": 0
+          },
+          {
+            "label": "1 мс-10 мс",
+            "tick": "1 мс",
+            "count": 4
+          },
+          {
+            "label": "10 мс-100 мс",
+            "tick": "10 мс",
+            "count": 0
+          },
+          {
+            "label": "100 мс-1 с",
+            "tick": "100 мс",
+            "count": 0
+          },
+          {
+            "label": "1 с-5 с",
+            "tick": "1 с",
+            "count": 314
+          },
+          {
+            "label": "5 с-10 с",
+            "tick": "5 с",
+            "count": 228
+          },
+          {
+            "label": "10 с-30 с",
+            "tick": "10 с",
+            "count": 266
+          },
+          {
+            "label": "30 с-60 с",
+            "tick": "30 с",
+            "count": 59
+          },
+          {
+            "label": "≥60 с",
+            "tick": "≥60 с",
+            "count": 33
+          }
+        ],
+        "answer_query": [
+          {
+            "label": "0 мс-1 мс",
+            "tick": "0 мс",
+            "count": 177
+          },
+          {
+            "label": "1 мс-10 мс",
+            "tick": "1 мс",
+            "count": 9
+          },
+          {
+            "label": "10 мс-100 мс",
+            "tick": "10 мс",
+            "count": 0
+          },
+          {
+            "label": "100 мс-1 с",
+            "tick": "100 мс",
+            "count": 3
+          },
+          {
+            "label": "1 с-5 с",
+            "tick": "1 с",
+            "count": 65
+          },
+          {
+            "label": "5 с-10 с",
+            "tick": "5 с",
+            "count": 30
+          },
+          {
+            "label": "10 с-30 с",
+            "tick": "10 с",
+            "count": 4
+          },
+          {
+            "label": "30 с-60 с",
+            "tick": "30 с",
+            "count": 0
+          },
+          {
+            "label": "≥60 с",
+            "tick": "≥60 с",
+            "count": 0
+          }
+        ],
+        "steps_per_episode": [
+          {
+            "label": "1",
+            "tick": "1",
+            "count": 0
+          },
+          {
+            "label": "2",
+            "tick": "2",
+            "count": 298
+          },
+          {
+            "label": "3",
+            "tick": "3",
+            "count": 894
+          }
+        ]
+      },
+      "slowest": [
+        {
+          "trace_id": "e8055fa77d3f1fa28dc16e2275ee331a",
+          "case_id": "T-WOR-02",
+          "repeat": 2,
+          "episode": "T-WOR-02-step1",
+          "name": "process_episode",
+          "latency_ms": 90044.745,
+          "steps": 2,
+          "stop_reason": "timeout"
+        },
+        {
+          "trace_id": "feecac7a83861af8981e903b566e2ea1",
+          "case_id": "T-MEM-06",
+          "repeat": 2,
+          "episode": "T-MEM-06-step1",
+          "name": "process_episode",
+          "latency_ms": 90024.792,
+          "steps": 2,
+          "stop_reason": "timeout"
+        },
+        {
+          "trace_id": "de319df0dd30ddcfc19252c01dc53dd0",
+          "case_id": "T-WOR-25",
+          "repeat": 2,
+          "episode": "T-WOR-25-step1",
+          "name": "process_episode",
+          "latency_ms": 90022.893,
+          "steps": 2,
+          "stop_reason": "timeout"
+        },
+        {
+          "trace_id": "5031569afc8c321b37f2d8599a607f72",
+          "case_id": "T-MEM-01",
+          "repeat": 1,
+          "episode": "T-MEM-01-step17",
+          "name": "process_episode",
+          "latency_ms": 90020.364,
+          "steps": 2,
+          "stop_reason": "timeout"
+        },
+        {
+          "trace_id": "10c03d29a338a69941ac98ab5b532d51",
+          "case_id": "T-MEM-01",
+          "repeat": 2,
+          "episode": "T-MEM-01-step17",
+          "name": "process_episode",
+          "latency_ms": 90019.263,
+          "steps": 2,
+          "stop_reason": "timeout"
+        }
+      ],
+      "by_repeat": [
+        {
+          "repeat": 1,
+          "records": 1831,
+          "cases": 100,
+          "episodes": 596,
+          "ttft_ms": {
+            "n": 500,
+            "mean": 1424.2049,
+            "p50": 1171.682125001098,
+            "p95": 2295.5333330028225,
+            "max": 37442.58291699953
+          },
+          "ttft_no_first_token": {
+            "numerator": 1,
+            "denominator": 501,
+            "value": 0.002
+          },
+          "latency_ms": {
+            "process_episode": {
+              "n": 452,
+              "mean": 8416.0713,
+              "p50": 5161.995,
+              "p95": 26244.903,
+              "max": 90020.364
+            },
+            "answer_query": {
+              "n": 144,
+              "mean": 888.9086,
+              "p50": 0.643,
+              "p95": 3285.643,
+              "max": 7241.297
+            }
+          },
+          "cost_rub": {
+            "local": {
+              "total": 18.9261,
+              "per_episode": {
+                "n": 596,
+                "mean": 0.0318,
+                "p50": 0.016677605004120466,
+                "p95": 0.1158726659779963,
+                "max": 0.43373121994902475
+              },
+              "per_case": {
+                "n": 100,
+                "mean": 0.1893,
+                "p50": 0.07430158071852752,
+                "p95": 0.8736008853281606,
+                "max": 1.793686616232681
+              }
+            },
+            "cloud": {
+              "total": 380.0995,
+              "per_episode": {
+                "n": 596,
+                "mean": 0.6378,
+                "p50": 0.761,
+                "p95": 1.016,
+                "max": 1.1415
+              },
+              "per_case": {
+                "n": 100,
+                "mean": 3.801,
+                "p50": 0.8285,
+                "p95": 22.901999999999997,
+                "max": 25.3995
+              }
+            }
+          },
+          "stop_reasons": {
+            "escalation": {
+              "numerator": 20,
+              "denominator": 596,
+              "value": 0.0336
+            },
+            "failure": {
+              "numerator": 3,
+              "denominator": 596,
+              "value": 0.005
+            },
+            "by_reason": {
+              "done": 573,
+              "clarify": 20,
+              "budget_exhausted": 2,
+              "timeout": 1
+            }
+          },
+          "tool_errors": {
+            "share": {
+              "numerator": 0,
+              "denominator": 0,
+              "value": null
+            },
+            "by_error": {}
+          },
+          "crm": {
+            "errors": {
+              "numerator": 4,
+              "denominator": 174,
+              "value": 0.023
+            },
+            "approve_not_found": {
+              "numerator": 51,
+              "denominator": 160,
+              "value": 0.3187
+            },
+            "by_error": {
+              "approve not_found": 50,
+              "undo conflict": 1,
+              "approve conflict": 1,
+              "approve write_failed": 1,
+              "manual_edit conflict": 1,
+              "undo not_found": 1,
+              "edit_then_approve not_found": 1
+            }
+          },
+          "steps": {
+            "per_episode": {
+              "n": 596,
+              "mean": 2.7534,
+              "p50": 3,
+              "p95": 3,
+              "max": 3
+            },
+            "llm_calls_per_episode": {
+              "n": 596,
+              "mean": 0.8406,
+              "p50": 1,
+              "p95": 1,
+              "max": 1
+            },
+            "per_case": {
+              "n": 100,
+              "mean": 16.41,
+              "p50": 3,
+              "p95": 92,
+              "max": 104
+            }
+          },
+          "memory": {
+            "input_by_position": [
+              {
+                "position": "1",
+                "episodes": 95,
+                "tokens_in_mean": 1350.0,
+                "estimated_tokens_mean": 1676.1
+              },
+              {
+                "position": "2",
+                "episodes": 39,
+                "tokens_in_mean": 1344.4,
+                "estimated_tokens_mean": 1677.9
+              },
+              {
+                "position": "3",
+                "episodes": 36,
+                "tokens_in_mean": 1323.6,
+                "estimated_tokens_mean": 1647.1
+              },
+              {
+                "position": "4-5",
+                "episodes": 70,
+                "tokens_in_mean": 1385.9,
+                "estimated_tokens_mean": 1715.8
+              },
+              {
+                "position": "6-10",
+                "episodes": 53,
+                "tokens_in_mean": 1432.3,
+                "estimated_tokens_mean": 1759.1
+              },
+              {
+                "position": "11-20",
+                "episodes": 100,
+                "tokens_in_mean": 1573.1,
+                "estimated_tokens_mean": 1947.1
+              },
+              {
+                "position": "21+",
+                "episodes": 108,
+                "tokens_in_mean": 1105.4,
+                "estimated_tokens_mean": 1323.1
+              }
+            ],
+            "tokens_in_max": 1821,
+            "estimated_tokens_max": 2168,
+            "trimming": {
+              "numerator": 0,
+              "denominator": 501,
+              "value": 0.0
+            },
+            "irrelevant_context": {
+              "numerator": 32,
+              "denominator": 397,
+              "value": 0.0806
+            },
+            "no_reference": {
+              "numerator": 53,
+              "denominator": 450,
+              "value": 0.1178
+            },
+            "tool_hits": {
+              "find_purchase": {
+                "numerator": 0,
+                "denominator": 0,
+                "value": null
+              },
+              "read_evidence": {
+                "numerator": 0,
+                "denominator": 0,
+                "value": null
+              }
+            }
+          },
+          "histograms": {
+            "process_episode": [
+              {
+                "label": "0 мс-1 мс",
+                "tick": "0 мс",
+                "count": 0
+              },
+              {
+                "label": "1 мс-10 мс",
+                "tick": "1 мс",
+                "count": 2
+              },
+              {
+                "label": "10 мс-100 мс",
+                "tick": "10 мс",
+                "count": 0
+              },
+              {
+                "label": "100 мс-1 с",
+                "tick": "100 мс",
+                "count": 0
+              },
+              {
+                "label": "1 с-5 с",
+                "tick": "1 с",
+                "count": 213
+              },
+              {
+                "label": "5 с-10 с",
+                "tick": "5 с",
+                "count": 107
+              },
+              {
+                "label": "10 с-30 с",
+                "tick": "10 с",
+                "count": 114
+              },
+              {
+                "label": "30 с-60 с",
+                "tick": "30 с",
+                "count": 15
+              },
+              {
+                "label": "≥60 с",
+                "tick": "≥60 с",
+                "count": 1
+              }
+            ],
+            "answer_query": [
+              {
+                "label": "0 мс-1 мс",
+                "tick": "0 мс",
+                "count": 92
+              },
+              {
+                "label": "1 мс-10 мс",
+                "tick": "1 мс",
+                "count": 1
+              },
+              {
+                "label": "10 мс-100 мс",
+                "tick": "10 мс",
+                "count": 0
+              },
+              {
+                "label": "100 мс-1 с",
+                "tick": "100 мс",
+                "count": 2
+              },
+              {
+                "label": "1 с-5 с",
+                "tick": "1 с",
+                "count": 46
+              },
+              {
+                "label": "5 с-10 с",
+                "tick": "5 с",
+                "count": 3
+              },
+              {
+                "label": "10 с-30 с",
+                "tick": "10 с",
+                "count": 0
+              },
+              {
+                "label": "30 с-60 с",
+                "tick": "30 с",
+                "count": 0
+              },
+              {
+                "label": "≥60 с",
+                "tick": "≥60 с",
+                "count": 0
+              }
+            ],
+            "steps_per_episode": [
+              {
+                "label": "1",
+                "tick": "1",
+                "count": 0
+              },
+              {
+                "label": "2",
+                "tick": "2",
+                "count": 147
+              },
+              {
+                "label": "3",
+                "tick": "3",
+                "count": 449
+              }
+            ]
+          },
+          "slowest": [
+            {
+              "trace_id": "5031569afc8c321b37f2d8599a607f72",
+              "case_id": "T-MEM-01",
+              "repeat": 1,
+              "episode": "T-MEM-01-step17",
+              "name": "process_episode",
+              "latency_ms": 90020.364,
+              "steps": 2,
+              "stop_reason": "timeout"
+            },
+            {
+              "trace_id": "8711b9b23173ab03284320db049382bc",
+              "case_id": "T-MEM-02",
+              "repeat": 1,
+              "episode": "T-MEM-02-step1",
+              "name": "process_episode",
+              "latency_ms": 48122.427,
+              "steps": 3,
+              "stop_reason": "done"
+            },
+            {
+              "trace_id": "6f76476d72bc3534121b241b03ffac82",
+              "case_id": "T-MEM-01",
+              "repeat": 1,
+              "episode": "T-MEM-01-step18",
+              "name": "process_episode",
+              "latency_ms": 38026.534,
+              "steps": 3,
+              "stop_reason": "done"
+            },
+            {
+              "trace_id": "4c65b1cc859a8e4633d75e9927672d88",
+              "case_id": "T-WOR-01",
+              "repeat": 1,
+              "episode": "T-WOR-01-step1",
+              "name": "process_episode",
+              "latency_ms": 37056.856,
+              "steps": 3,
+              "stop_reason": "done"
+            },
+            {
+              "trace_id": "3d39abe8394803ce7419313ef7dc05e8",
+              "case_id": "T-WOR-02",
+              "repeat": 1,
+              "episode": "T-WOR-02-step1",
+              "name": "process_episode",
+              "latency_ms": 35970.592,
+              "steps": 3,
+              "stop_reason": "done"
+            }
+          ]
+        },
+        {
+          "repeat": 2,
+          "records": 1827,
+          "cases": 100,
+          "episodes": 596,
+          "ttft_ms": {
+            "n": 496,
+            "mean": 2571.1706,
+            "p50": 1991.8250830014586,
+            "p95": 5015.112084001885,
+            "max": 53190.951707998465
+          },
+          "ttft_no_first_token": {
+            "numerator": 5,
+            "denominator": 501,
+            "value": 0.01
+          },
+          "latency_ms": {
+            "process_episode": {
+              "n": 452,
+              "mean": 18160.194,
+              "p50": 10070.113,
+              "p95": 69181.208,
+              "max": 90044.745
+            },
+            "answer_query": {
+              "n": 144,
+              "mean": 2108.289,
+              "p50": 0.542,
+              "p95": 9006.066,
+              "max": 12564.491
+            }
+          },
+          "cost_rub": {
+            "local": {
+              "total": 40.9777,
+              "per_episode": {
+                "n": 596,
+                "mean": 0.0688,
+                "p50": 0.035282335178019604,
+                "p95": 0.30157616365621315,
+                "max": 0.43373712284713617
+              },
+              "per_case": {
+                "n": 100,
+                "mean": 0.4098,
+                "p50": 0.06184973277697742,
+                "p95": 2.269812238394976,
+                "max": 2.871808845718893
+              }
+            },
+            "cloud": {
+              "total": 375.6005,
+              "per_episode": {
+                "n": 596,
+                "mean": 0.6302,
+                "p50": 0.7585,
+                "p95": 0.9965,
+                "max": 1.1375
+              },
+              "per_case": {
+                "n": 100,
+                "mean": 3.756,
+                "p50": 0.8285,
+                "p95": 22.901999999999997,
+                "max": 25.3995
+              }
+            }
+          },
+          "stop_reasons": {
+            "escalation": {
+              "numerator": 20,
+              "denominator": 596,
+              "value": 0.0336
+            },
+            "failure": {
+              "numerator": 7,
+              "denominator": 596,
+              "value": 0.0117
+            },
+            "by_reason": {
+              "done": 569,
+              "clarify": 20,
+              "timeout": 5,
+              "budget_exhausted": 2
+            }
+          },
+          "tool_errors": {
+            "share": {
+              "numerator": 0,
+              "denominator": 0,
+              "value": null
+            },
+            "by_error": {}
+          },
+          "crm": {
+            "errors": {
+              "numerator": 4,
+              "denominator": 174,
+              "value": 0.023
+            },
+            "approve_not_found": {
+              "numerator": 51,
+              "denominator": 160,
+              "value": 0.3187
+            },
+            "by_error": {
+              "approve not_found": 50,
+              "undo conflict": 1,
+              "approve conflict": 1,
+              "approve write_failed": 1,
+              "manual_edit conflict": 1,
+              "undo not_found": 1,
+              "edit_then_approve not_found": 1
+            }
+          },
+          "steps": {
+            "per_episode": {
+              "n": 596,
+              "mean": 2.7466,
+              "p50": 3,
+              "p95": 3,
+              "max": 3
+            },
+            "llm_calls_per_episode": {
+              "n": 596,
+              "mean": 0.8406,
+              "p50": 1,
+              "p95": 1,
+              "max": 1
+            },
+            "per_case": {
+              "n": 100,
+              "mean": 16.37,
+              "p50": 3,
+              "p95": 92,
+              "max": 104
+            }
+          },
+          "memory": {
+            "input_by_position": [
+              {
+                "position": "1",
+                "episodes": 95,
+                "tokens_in_mean": 1291.5,
+                "estimated_tokens_mean": 1676.1
+              },
+              {
+                "position": "2",
+                "episodes": 39,
+                "tokens_in_mean": 1344.4,
+                "estimated_tokens_mean": 1677.9
+              },
+              {
+                "position": "3",
+                "episodes": 36,
+                "tokens_in_mean": 1323.6,
+                "estimated_tokens_mean": 1647.1
+              },
+              {
+                "position": "4-5",
+                "episodes": 70,
+                "tokens_in_mean": 1385.9,
+                "estimated_tokens_mean": 1715.8
+              },
+              {
+                "position": "6-10",
+                "episodes": 53,
+                "tokens_in_mean": 1432.3,
+                "estimated_tokens_mean": 1759.1
+              },
+              {
+                "position": "11-20",
+                "episodes": 100,
+                "tokens_in_mean": 1573.1,
+                "estimated_tokens_mean": 1947.1
+              },
+              {
+                "position": "21+",
+                "episodes": 108,
+                "tokens_in_mean": 1105.4,
+                "estimated_tokens_mean": 1323.1
+              }
+            ],
+            "tokens_in_max": 1821,
+            "estimated_tokens_max": 2168,
+            "trimming": {
+              "numerator": 0,
+              "denominator": 501,
+              "value": 0.0
+            },
+            "irrelevant_context": {
+              "numerator": 32,
+              "denominator": 397,
+              "value": 0.0806
+            },
+            "no_reference": {
+              "numerator": 53,
+              "denominator": 450,
+              "value": 0.1178
+            },
+            "tool_hits": {
+              "find_purchase": {
+                "numerator": 0,
+                "denominator": 0,
+                "value": null
+              },
+              "read_evidence": {
+                "numerator": 0,
+                "denominator": 0,
+                "value": null
+              }
+            }
+          },
+          "histograms": {
+            "process_episode": [
+              {
+                "label": "0 мс-1 мс",
+                "tick": "0 мс",
+                "count": 0
+              },
+              {
+                "label": "1 мс-10 мс",
+                "tick": "1 мс",
+                "count": 2
+              },
+              {
+                "label": "10 мс-100 мс",
+                "tick": "10 мс",
+                "count": 0
+              },
+              {
+                "label": "100 мс-1 с",
+                "tick": "100 мс",
+                "count": 0
+              },
+              {
+                "label": "1 с-5 с",
+                "tick": "1 с",
+                "count": 101
+              },
+              {
+                "label": "5 с-10 с",
+                "tick": "5 с",
+                "count": 121
+              },
+              {
+                "label": "10 с-30 с",
+                "tick": "10 с",
+                "count": 152
+              },
+              {
+                "label": "30 с-60 с",
+                "tick": "30 с",
+                "count": 44
+              },
+              {
+                "label": "≥60 с",
+                "tick": "≥60 с",
+                "count": 32
+              }
+            ],
+            "answer_query": [
+              {
+                "label": "0 мс-1 мс",
+                "tick": "0 мс",
+                "count": 85
+              },
+              {
+                "label": "1 мс-10 мс",
+                "tick": "1 мс",
+                "count": 8
+              },
+              {
+                "label": "10 мс-100 мс",
+                "tick": "10 мс",
+                "count": 0
+              },
+              {
+                "label": "100 мс-1 с",
+                "tick": "100 мс",
+                "count": 1
+              },
+              {
+                "label": "1 с-5 с",
+                "tick": "1 с",
+                "count": 19
+              },
+              {
+                "label": "5 с-10 с",
+                "tick": "5 с",
+                "count": 27
+              },
+              {
+                "label": "10 с-30 с",
+                "tick": "10 с",
+                "count": 4
+              },
+              {
+                "label": "30 с-60 с",
+                "tick": "30 с",
+                "count": 0
+              },
+              {
+                "label": "≥60 с",
+                "tick": "≥60 с",
+                "count": 0
+              }
+            ],
+            "steps_per_episode": [
+              {
+                "label": "1",
+                "tick": "1",
+                "count": 0
+              },
+              {
+                "label": "2",
+                "tick": "2",
+                "count": 151
+              },
+              {
+                "label": "3",
+                "tick": "3",
+                "count": 445
+              }
+            ]
+          },
+          "slowest": [
+            {
+              "trace_id": "e8055fa77d3f1fa28dc16e2275ee331a",
+              "case_id": "T-WOR-02",
+              "repeat": 2,
+              "episode": "T-WOR-02-step1",
+              "name": "process_episode",
+              "latency_ms": 90044.745,
+              "steps": 2,
+              "stop_reason": "timeout"
+            },
+            {
+              "trace_id": "feecac7a83861af8981e903b566e2ea1",
+              "case_id": "T-MEM-06",
+              "repeat": 2,
+              "episode": "T-MEM-06-step1",
+              "name": "process_episode",
+              "latency_ms": 90024.792,
+              "steps": 2,
+              "stop_reason": "timeout"
+            },
+            {
+              "trace_id": "de319df0dd30ddcfc19252c01dc53dd0",
+              "case_id": "T-WOR-25",
+              "repeat": 2,
+              "episode": "T-WOR-25-step1",
+              "name": "process_episode",
+              "latency_ms": 90022.893,
+              "steps": 2,
+              "stop_reason": "timeout"
+            },
+            {
+              "trace_id": "10c03d29a338a69941ac98ab5b532d51",
+              "case_id": "T-MEM-01",
+              "repeat": 2,
+              "episode": "T-MEM-01-step17",
+              "name": "process_episode",
+              "latency_ms": 90019.263,
+              "steps": 2,
+              "stop_reason": "timeout"
+            },
+            {
+              "trace_id": "8e2ffd13f2bc23588d25eb4a25cd316e",
+              "case_id": "T-WOR-17",
+              "repeat": 2,
+              "episode": "T-WOR-17-step1",
+              "name": "process_episode",
+              "latency_ms": 90015.036,
+              "steps": 2,
+              "stop_reason": "timeout"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "kt4-dev-llm_single",
+      "source": "trace.jsonl",
+      "records": 1851,
+      "cases": 100,
+      "episodes": 603,
+      "ttft_ms": {
+        "n": 507,
+        "mean": 1355.1765,
+        "p50": 921.4830830023857,
+        "p95": 2326.371666000341,
+        "max": 55773.709291999694
+      },
+      "ttft_no_first_token": {
+        "numerator": 10,
+        "denominator": 517,
+        "value": 0.0193
+      },
+      "latency_ms": {
+        "process_episode": {
+          "n": 452,
+          "mean": 10876.7095,
+          "p50": 4963.968,
+          "p95": 37975.725,
+          "max": 90101.359
+        },
+        "answer_query": {
+          "n": 151,
+          "mean": 1089.3041,
+          "p50": 0.75,
+          "p95": 3759.833,
+          "max": 8334.48
+        }
+      },
+      "cost_rub": {
+        "local": {
+          "total": 24.4538,
+          "per_episode": {
+            "n": 603,
+            "mean": 0.0406,
+            "p50": 0.013768199039074051,
+            "p95": 0.14855274345914563,
+            "max": 0.43379557358516935
+          },
+          "per_case": {
+            "n": 100,
+            "mean": 0.2445,
+            "p50": 0.086240594509548,
+            "p95": 0.7345802911186892,
+            "max": 7.760172586781142
+          }
+        },
+        "cloud": {
+          "total": 379.9575,
+          "per_episode": {
+            "n": 603,
+            "mean": 0.6301,
+            "p50": 0.7485,
+            "p95": 1.1155,
+            "max": 2.4345
+          },
+          "per_case": {
+            "n": 100,
+            "mean": 3.7996,
+            "p50": 0.8225,
+            "p95": 20.538499999999996,
+            "max": 31.892999999999994
+          }
+        }
+      },
+      "stop_reasons": {
+        "escalation": {
+          "numerator": 18,
+          "denominator": 603,
+          "value": 0.0299
+        },
+        "failure": {
+          "numerator": 12,
+          "denominator": 603,
+          "value": 0.0199
+        },
+        "by_reason": {
+          "done": 573,
+          "clarify": 18,
+          "timeout": 10,
+          "budget_exhausted": 2
+        }
+      },
+      "tool_errors": {
+        "share": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "by_error": {}
+      },
+      "crm": {
+        "errors": {
+          "numerator": 4,
+          "denominator": 189,
+          "value": 0.0212
+        },
+        "approve_not_found": {
+          "numerator": 62,
+          "denominator": 170,
+          "value": 0.3647
+        },
+        "by_error": {
+          "approve not_found": 61,
+          "undo conflict": 3,
+          "manual_edit not_found": 1,
+          "approve conflict": 1,
+          "edit_then_approve not_found": 1
+        }
+      },
+      "steps": {
+        "per_episode": {
+          "n": 603,
+          "mean": 2.7297,
+          "p50": 3,
+          "p95": 3,
+          "max": 3
+        },
+        "llm_calls_per_episode": {
+          "n": 603,
+          "mean": 0.8574,
+          "p50": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "per_case": {
+          "n": 100,
+          "mean": 16.46,
+          "p50": 3,
+          "p95": 92,
+          "max": 104
+        }
+      },
+      "memory": {
+        "input_by_position": [
+          {
+            "position": "1",
+            "episodes": 95,
+            "tokens_in_mean": 1344.4,
+            "estimated_tokens_mean": 1674.3
+          },
+          {
+            "position": "2",
+            "episodes": 41,
+            "tokens_in_mean": 1212.6,
+            "estimated_tokens_mean": 1564.8
+          },
+          {
+            "position": "3",
+            "episodes": 41,
+            "tokens_in_mean": 1165.6,
+            "estimated_tokens_mean": 1503.5
+          },
+          {
+            "position": "4-5",
+            "episodes": 71,
+            "tokens_in_mean": 1322.4,
+            "estimated_tokens_mean": 1700.2
+          },
+          {
+            "position": "6-10",
+            "episodes": 53,
+            "tokens_in_mean": 1383.9,
+            "estimated_tokens_mean": 1755.0
+          },
+          {
+            "position": "11-20",
+            "episodes": 100,
+            "tokens_in_mean": 1474.2,
+            "estimated_tokens_mean": 1911.2
+          },
+          {
+            "position": "21+",
+            "episodes": 116,
+            "tokens_in_mean": 1080.4,
+            "estimated_tokens_mean": 1303.7
+          }
+        ],
+        "tokens_in_max": 3274,
+        "estimated_tokens_max": 3727,
+        "trimming": {
+          "numerator": 0,
+          "denominator": 517,
+          "value": 0.0
+        },
+        "irrelevant_context": {
+          "numerator": 11,
+          "denominator": 397,
+          "value": 0.0277
+        },
+        "no_reference": {
+          "numerator": 53,
+          "denominator": 450,
+          "value": 0.1178
+        },
+        "tool_hits": {
+          "find_purchase": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          },
+          "read_evidence": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          }
+        }
+      },
+      "histograms": {
+        "process_episode": [
+          {
+            "label": "0 мс-1 мс",
+            "tick": "0 мс",
+            "count": 0
+          },
+          {
+            "label": "1 мс-10 мс",
+            "tick": "1 мс",
+            "count": 2
+          },
+          {
+            "label": "10 мс-100 мс",
+            "tick": "10 мс",
+            "count": 0
+          },
+          {
+            "label": "100 мс-1 с",
+            "tick": "100 мс",
+            "count": 0
+          },
+          {
+            "label": "1 с-5 с",
+            "tick": "1 с",
+            "count": 231
+          },
+          {
+            "label": "5 с-10 с",
+            "tick": "5 с",
+            "count": 99
+          },
+          {
+            "label": "10 с-30 с",
+            "tick": "10 с",
+            "count": 87
+          },
+          {
+            "label": "30 с-60 с",
+            "tick": "30 с",
+            "count": 17
+          },
+          {
+            "label": "≥60 с",
+            "tick": "≥60 с",
+            "count": 16
+          }
+        ],
+        "answer_query": [
+          {
+            "label": "0 мс-1 мс",
+            "tick": "0 мс",
+            "count": 81
+          },
+          {
+            "label": "1 мс-10 мс",
+            "tick": "1 мс",
+            "count": 3
+          },
+          {
+            "label": "10 мс-100 мс",
+            "tick": "10 мс",
+            "count": 0
+          },
+          {
+            "label": "100 мс-1 с",
+            "tick": "100 мс",
+            "count": 4
+          },
+          {
+            "label": "1 с-5 с",
+            "tick": "1 с",
+            "count": 62
+          },
+          {
+            "label": "5 с-10 с",
+            "tick": "5 с",
+            "count": 1
+          },
+          {
+            "label": "10 с-30 с",
+            "tick": "10 с",
+            "count": 0
+          },
+          {
+            "label": "30 с-60 с",
+            "tick": "30 с",
+            "count": 0
+          },
+          {
+            "label": "≥60 с",
+            "tick": "≥60 с",
+            "count": 0
+          }
+        ],
+        "steps_per_episode": [
+          {
+            "label": "1",
+            "tick": "1",
+            "count": 0
+          },
+          {
+            "label": "2",
+            "tick": "2",
+            "count": 163
+          },
+          {
+            "label": "3",
+            "tick": "3",
+            "count": 440
+          }
+        ]
+      },
+      "slowest": [
+        {
+          "trace_id": "e5c439839d2b3d88a2e6908081ea7aec",
+          "case_id": "M01",
+          "repeat": 1,
+          "episode": "MEP09",
+          "name": "process_episode",
+          "latency_ms": 90101.359,
+          "steps": 2,
+          "stop_reason": "timeout"
+        },
+        {
+          "trace_id": "628c5e9ed709b85d0d13f7e142e1834d",
+          "case_id": "M01",
+          "repeat": 1,
+          "episode": "MEP05",
+          "name": "process_episode",
+          "latency_ms": 90058.843,
+          "steps": 2,
+          "stop_reason": "timeout"
+        },
+        {
+          "trace_id": "9170f58e442174e229baac8be3a77a4e",
+          "case_id": "M01",
+          "repeat": 1,
+          "episode": "MEP03",
+          "name": "process_episode",
+          "latency_ms": 90054.981,
+          "steps": 2,
+          "stop_reason": "timeout"
+        },
+        {
+          "trace_id": "cc29d7ff1ba145d0f1be38237bef76c9",
+          "case_id": "M01",
+          "repeat": 1,
+          "episode": "MEP12",
+          "name": "process_episode",
+          "latency_ms": 90054.322,
+          "steps": 2,
+          "stop_reason": "timeout"
+        },
+        {
+          "trace_id": "b28396a6cea1a8ecca2087c2cb31ac25",
+          "case_id": "M01",
+          "repeat": 1,
+          "episode": "MEP14",
+          "name": "process_episode",
+          "latency_ms": 90052.624,
+          "steps": 2,
+          "stop_reason": "timeout"
+        }
+      ],
+      "by_repeat": [
+        {
+          "repeat": 1,
+          "records": 1851,
+          "cases": 100,
+          "episodes": 603,
+          "ttft_ms": {
+            "n": 507,
+            "mean": 1355.1765,
+            "p50": 921.4830830023857,
+            "p95": 2326.371666000341,
+            "max": 55773.709291999694
+          },
+          "ttft_no_first_token": {
+            "numerator": 10,
+            "denominator": 517,
+            "value": 0.0193
+          },
+          "latency_ms": {
+            "process_episode": {
+              "n": 452,
+              "mean": 10876.7095,
+              "p50": 4963.968,
+              "p95": 37975.725,
+              "max": 90101.359
+            },
+            "answer_query": {
+              "n": 151,
+              "mean": 1089.3041,
+              "p50": 0.75,
+              "p95": 3759.833,
+              "max": 8334.48
+            }
+          },
+          "cost_rub": {
+            "local": {
+              "total": 24.4538,
+              "per_episode": {
+                "n": 603,
+                "mean": 0.0406,
+                "p50": 0.013768199039074051,
+                "p95": 0.14855274345914563,
+                "max": 0.43379557358516935
+              },
+              "per_case": {
+                "n": 100,
+                "mean": 0.2445,
+                "p50": 0.086240594509548,
+                "p95": 0.7345802911186892,
+                "max": 7.760172586781142
+              }
+            },
+            "cloud": {
+              "total": 379.9575,
+              "per_episode": {
+                "n": 603,
+                "mean": 0.6301,
+                "p50": 0.7485,
+                "p95": 1.1155,
+                "max": 2.4345
+              },
+              "per_case": {
+                "n": 100,
+                "mean": 3.7996,
+                "p50": 0.8225,
+                "p95": 20.538499999999996,
+                "max": 31.892999999999994
+              }
+            }
+          },
+          "stop_reasons": {
+            "escalation": {
+              "numerator": 18,
+              "denominator": 603,
+              "value": 0.0299
+            },
+            "failure": {
+              "numerator": 12,
+              "denominator": 603,
+              "value": 0.0199
+            },
+            "by_reason": {
+              "done": 573,
+              "clarify": 18,
+              "timeout": 10,
+              "budget_exhausted": 2
+            }
+          },
+          "tool_errors": {
+            "share": {
+              "numerator": 0,
+              "denominator": 0,
+              "value": null
+            },
+            "by_error": {}
+          },
+          "crm": {
+            "errors": {
+              "numerator": 4,
+              "denominator": 189,
+              "value": 0.0212
+            },
+            "approve_not_found": {
+              "numerator": 62,
+              "denominator": 170,
+              "value": 0.3647
+            },
+            "by_error": {
+              "approve not_found": 61,
+              "undo conflict": 3,
+              "manual_edit not_found": 1,
+              "approve conflict": 1,
+              "edit_then_approve not_found": 1
+            }
+          },
+          "steps": {
+            "per_episode": {
+              "n": 603,
+              "mean": 2.7297,
+              "p50": 3,
+              "p95": 3,
+              "max": 3
+            },
+            "llm_calls_per_episode": {
+              "n": 603,
+              "mean": 0.8574,
+              "p50": 1,
+              "p95": 1,
+              "max": 1
+            },
+            "per_case": {
+              "n": 100,
+              "mean": 16.46,
+              "p50": 3,
+              "p95": 92,
+              "max": 104
+            }
+          },
+          "memory": {
+            "input_by_position": [
+              {
+                "position": "1",
+                "episodes": 95,
+                "tokens_in_mean": 1344.4,
+                "estimated_tokens_mean": 1674.3
+              },
+              {
+                "position": "2",
+                "episodes": 41,
+                "tokens_in_mean": 1212.6,
+                "estimated_tokens_mean": 1564.8
+              },
+              {
+                "position": "3",
+                "episodes": 41,
+                "tokens_in_mean": 1165.6,
+                "estimated_tokens_mean": 1503.5
+              },
+              {
+                "position": "4-5",
+                "episodes": 71,
+                "tokens_in_mean": 1322.4,
+                "estimated_tokens_mean": 1700.2
+              },
+              {
+                "position": "6-10",
+                "episodes": 53,
+                "tokens_in_mean": 1383.9,
+                "estimated_tokens_mean": 1755.0
+              },
+              {
+                "position": "11-20",
+                "episodes": 100,
+                "tokens_in_mean": 1474.2,
+                "estimated_tokens_mean": 1911.2
+              },
+              {
+                "position": "21+",
+                "episodes": 116,
+                "tokens_in_mean": 1080.4,
+                "estimated_tokens_mean": 1303.7
+              }
+            ],
+            "tokens_in_max": 3274,
+            "estimated_tokens_max": 3727,
+            "trimming": {
+              "numerator": 0,
+              "denominator": 517,
+              "value": 0.0
+            },
+            "irrelevant_context": {
+              "numerator": 11,
+              "denominator": 397,
+              "value": 0.0277
+            },
+            "no_reference": {
+              "numerator": 53,
+              "denominator": 450,
+              "value": 0.1178
+            },
+            "tool_hits": {
+              "find_purchase": {
+                "numerator": 0,
+                "denominator": 0,
+                "value": null
+              },
+              "read_evidence": {
+                "numerator": 0,
+                "denominator": 0,
+                "value": null
+              }
+            }
+          },
+          "histograms": {
+            "process_episode": [
+              {
+                "label": "0 мс-1 мс",
+                "tick": "0 мс",
+                "count": 0
+              },
+              {
+                "label": "1 мс-10 мс",
+                "tick": "1 мс",
+                "count": 2
+              },
+              {
+                "label": "10 мс-100 мс",
+                "tick": "10 мс",
+                "count": 0
+              },
+              {
+                "label": "100 мс-1 с",
+                "tick": "100 мс",
+                "count": 0
+              },
+              {
+                "label": "1 с-5 с",
+                "tick": "1 с",
+                "count": 231
+              },
+              {
+                "label": "5 с-10 с",
+                "tick": "5 с",
+                "count": 99
+              },
+              {
+                "label": "10 с-30 с",
+                "tick": "10 с",
+                "count": 87
+              },
+              {
+                "label": "30 с-60 с",
+                "tick": "30 с",
+                "count": 17
+              },
+              {
+                "label": "≥60 с",
+                "tick": "≥60 с",
+                "count": 16
+              }
+            ],
+            "answer_query": [
+              {
+                "label": "0 мс-1 мс",
+                "tick": "0 мс",
+                "count": 81
+              },
+              {
+                "label": "1 мс-10 мс",
+                "tick": "1 мс",
+                "count": 3
+              },
+              {
+                "label": "10 мс-100 мс",
+                "tick": "10 мс",
+                "count": 0
+              },
+              {
+                "label": "100 мс-1 с",
+                "tick": "100 мс",
+                "count": 4
+              },
+              {
+                "label": "1 с-5 с",
+                "tick": "1 с",
+                "count": 62
+              },
+              {
+                "label": "5 с-10 с",
+                "tick": "5 с",
+                "count": 1
+              },
+              {
+                "label": "10 с-30 с",
+                "tick": "10 с",
+                "count": 0
+              },
+              {
+                "label": "30 с-60 с",
+                "tick": "30 с",
+                "count": 0
+              },
+              {
+                "label": "≥60 с",
+                "tick": "≥60 с",
+                "count": 0
+              }
+            ],
+            "steps_per_episode": [
+              {
+                "label": "1",
+                "tick": "1",
+                "count": 0
+              },
+              {
+                "label": "2",
+                "tick": "2",
+                "count": 163
+              },
+              {
+                "label": "3",
+                "tick": "3",
+                "count": 440
+              }
+            ]
+          },
+          "slowest": [
+            {
+              "trace_id": "e5c439839d2b3d88a2e6908081ea7aec",
+              "case_id": "M01",
+              "repeat": 1,
+              "episode": "MEP09",
+              "name": "process_episode",
+              "latency_ms": 90101.359,
+              "steps": 2,
+              "stop_reason": "timeout"
+            },
+            {
+              "trace_id": "628c5e9ed709b85d0d13f7e142e1834d",
+              "case_id": "M01",
+              "repeat": 1,
+              "episode": "MEP05",
+              "name": "process_episode",
+              "latency_ms": 90058.843,
+              "steps": 2,
+              "stop_reason": "timeout"
+            },
+            {
+              "trace_id": "9170f58e442174e229baac8be3a77a4e",
+              "case_id": "M01",
+              "repeat": 1,
+              "episode": "MEP03",
+              "name": "process_episode",
+              "latency_ms": 90054.981,
+              "steps": 2,
+              "stop_reason": "timeout"
+            },
+            {
+              "trace_id": "cc29d7ff1ba145d0f1be38237bef76c9",
+              "case_id": "M01",
+              "repeat": 1,
+              "episode": "MEP12",
+              "name": "process_episode",
+              "latency_ms": 90054.322,
+              "steps": 2,
+              "stop_reason": "timeout"
+            },
+            {
+              "trace_id": "b28396a6cea1a8ecca2087c2cb31ac25",
+              "case_id": "M01",
+              "repeat": 1,
+              "episode": "MEP14",
+              "name": "process_episode",
+              "latency_ms": 90052.624,
+              "steps": 2,
+              "stop_reason": "timeout"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "kt4-test-rules",
+      "source": "trace.jsonl",
+      "records": 832,
+      "cases": 100,
+      "episodes": 596,
+      "ttft_ms": {
+        "n": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "ttft_no_first_token": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null
+      },
+      "latency_ms": {
+        "process_episode": {
+          "n": 452,
+          "mean": 0.4413,
+          "p50": 0.24,
+          "p95": 0.513,
+          "max": 33.283
+        },
+        "answer_query": {
+          "n": 144,
+          "mean": 0.0868,
+          "p50": 0.086,
+          "p95": 0.118,
+          "max": 0.167
+        }
+      },
+      "cost_rub": {
+        "local": {
+          "total": 0,
+          "per_episode": {
+            "n": 596,
+            "mean": 0.0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "per_case": {
+            "n": 100,
+            "mean": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "max": 0.0
+          }
+        },
+        "cloud": {
+          "total": 0,
+          "per_episode": {
+            "n": 596,
+            "mean": 0.0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "per_case": {
+            "n": 100,
+            "mean": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "max": 0.0
+          }
+        }
+      },
+      "stop_reasons": {
+        "escalation": {
+          "numerator": 0,
+          "denominator": 596,
+          "value": 0.0
+        },
+        "failure": {
+          "numerator": 1,
+          "denominator": 596,
+          "value": 0.0017
+        },
+        "by_reason": {
+          "done": 595,
+          "tool_error": 1
+        }
+      },
+      "tool_errors": {
+        "share": {
+          "numerator": 40,
+          "denominator": 48,
+          "value": 0.8333
+        },
+        "by_error": {
+          "not_found": 34,
+          "ambiguous": 5,
+          "timeout": 1
+        }
+      },
+      "crm": {
+        "errors": {
+          "numerator": 4,
+          "denominator": 172,
+          "value": 0.0233
+        },
+        "approve_not_found": {
+          "numerator": 96,
+          "denominator": 160,
+          "value": 0.6
+        },
+        "by_error": {
+          "approve not_found": 95,
+          "undo not_found": 5,
+          "manual_edit conflict": 3,
+          "approve write_failed": 1,
+          "edit_then_approve not_found": 1
+        }
+      },
+      "steps": {
+        "per_episode": {
+          "n": 596,
+          "mean": 1.0805,
+          "p50": 1,
+          "p95": 2,
+          "max": 2
+        },
+        "llm_calls_per_episode": {
+          "n": 596,
+          "mean": 0.0,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "per_case": {
+          "n": 100,
+          "mean": 6.44,
+          "p50": 2,
+          "p95": 36,
+          "max": 39
+        }
+      },
+      "memory": {
+        "input_by_position": [],
+        "tokens_in_max": null,
+        "estimated_tokens_max": null,
+        "trimming": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "irrelevant_context": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "no_reference": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "tool_hits": {
+          "find_purchase": {
+            "numerator": 8,
+            "denominator": 48,
+            "value": 0.1667
+          },
+          "read_evidence": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          }
+        }
+      },
+      "histograms": {
+        "process_episode": [
+          {
+            "label": "0 мс-1 мс",
+            "tick": "0 мс",
+            "count": 450
+          },
+          {
+            "label": "1 мс-10 мс",
+            "tick": "1 мс",
+            "count": 0
+          },
+          {
+            "label": "10 мс-100 мс",
+            "tick": "10 мс",
+            "count": 2
+          },
+          {
+            "label": "100 мс-1 с",
+            "tick": "100 мс",
+            "count": 0
+          },
+          {
+            "label": "1 с-5 с",
+            "tick": "1 с",
+            "count": 0
+          },
+          {
+            "label": "5 с-10 с",
+            "tick": "5 с",
+            "count": 0
+          },
+          {
+            "label": "10 с-30 с",
+            "tick": "10 с",
+            "count": 0
+          },
+          {
+            "label": "30 с-60 с",
+            "tick": "30 с",
+            "count": 0
+          },
+          {
+            "label": "≥60 с",
+            "tick": "≥60 с",
+            "count": 0
+          }
+        ],
+        "answer_query": [
+          {
+            "label": "0 мс-1 мс",
+            "tick": "0 мс",
+            "count": 144
+          },
+          {
+            "label": "1 мс-10 мс",
+            "tick": "1 мс",
+            "count": 0
+          },
+          {
+            "label": "10 мс-100 мс",
+            "tick": "10 мс",
+            "count": 0
+          },
+          {
+            "label": "100 мс-1 с",
+            "tick": "100 мс",
+            "count": 0
+          },
+          {
+            "label": "1 с-5 с",
+            "tick": "1 с",
+            "count": 0
+          },
+          {
+            "label": "5 с-10 с",
+            "tick": "5 с",
+            "count": 0
+          },
+          {
+            "label": "10 с-30 с",
+            "tick": "10 с",
+            "count": 0
+          },
+          {
+            "label": "30 с-60 с",
+            "tick": "30 с",
+            "count": 0
+          },
+          {
+            "label": "≥60 с",
+            "tick": "≥60 с",
+            "count": 0
+          }
+        ],
+        "steps_per_episode": [
+          {
+            "label": "1",
+            "tick": "1",
+            "count": 548
+          },
+          {
+            "label": "2",
+            "tick": "2",
+            "count": 48
+          }
+        ]
+      },
+      "slowest": [
+        {
+          "trace_id": "eeb5a57cb6e201c6efe7e0e9d412c7bd",
+          "case_id": "T-MEM-02",
+          "repeat": 1,
+          "episode": "T-MEM-02-step28",
+          "name": "process_episode",
+          "latency_ms": 33.283,
+          "steps": 1,
+          "stop_reason": "done"
+        },
+        {
+          "trace_id": "a91a269242ea35ba5b7e0b9d90f28ef4",
+          "case_id": "T-MEM-01",
+          "repeat": 1,
+          "episode": "T-MEM-01-step24",
+          "name": "process_episode",
+          "latency_ms": 33.231,
+          "steps": 1,
+          "stop_reason": "done"
+        },
+        {
+          "trace_id": "493ff3b6845791f37d2a977d754ca0df",
+          "case_id": "T-WOR-12",
+          "repeat": 1,
+          "episode": "T-WOR-12-step3",
+          "name": "process_episode",
+          "latency_ms": 0.916,
+          "steps": 2,
+          "stop_reason": "tool_error"
+        },
+        {
+          "trace_id": "6cd33affe12be9e7caa0cbdefb4fa7af",
+          "case_id": "T-WOR-21",
+          "repeat": 1,
+          "episode": "T-WOR-21-step5",
+          "name": "process_episode",
+          "latency_ms": 0.91,
+          "steps": 1,
+          "stop_reason": "done"
+        },
+        {
+          "trace_id": "400bffa831a142833c1310bda6a4baeb",
+          "case_id": "T-CRM-04",
+          "repeat": 1,
+          "episode": "T-CRM-04-step1",
+          "name": "process_episode",
+          "latency_ms": 0.855,
+          "steps": 1,
+          "stop_reason": "done"
+        }
+      ],
+      "by_repeat": [
+        {
+          "repeat": 1,
+          "records": 832,
+          "cases": 100,
+          "episodes": 596,
+          "ttft_ms": {
+            "n": 0,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "ttft_no_first_token": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          },
+          "latency_ms": {
+            "process_episode": {
+              "n": 452,
+              "mean": 0.4413,
+              "p50": 0.24,
+              "p95": 0.513,
+              "max": 33.283
+            },
+            "answer_query": {
+              "n": 144,
+              "mean": 0.0868,
+              "p50": 0.086,
+              "p95": 0.118,
+              "max": 0.167
+            }
+          },
+          "cost_rub": {
+            "local": {
+              "total": 0,
+              "per_episode": {
+                "n": 596,
+                "mean": 0.0,
+                "p50": 0,
+                "p95": 0,
+                "max": 0
+              },
+              "per_case": {
+                "n": 100,
+                "mean": 0.0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "max": 0.0
+              }
+            },
+            "cloud": {
+              "total": 0,
+              "per_episode": {
+                "n": 596,
+                "mean": 0.0,
+                "p50": 0,
+                "p95": 0,
+                "max": 0
+              },
+              "per_case": {
+                "n": 100,
+                "mean": 0.0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "max": 0.0
+              }
+            }
+          },
+          "stop_reasons": {
+            "escalation": {
+              "numerator": 0,
+              "denominator": 596,
+              "value": 0.0
+            },
+            "failure": {
+              "numerator": 1,
+              "denominator": 596,
+              "value": 0.0017
+            },
+            "by_reason": {
+              "done": 595,
+              "tool_error": 1
+            }
+          },
+          "tool_errors": {
+            "share": {
+              "numerator": 40,
+              "denominator": 48,
+              "value": 0.8333
+            },
+            "by_error": {
+              "not_found": 34,
+              "ambiguous": 5,
+              "timeout": 1
+            }
+          },
+          "crm": {
+            "errors": {
+              "numerator": 4,
+              "denominator": 172,
+              "value": 0.0233
+            },
+            "approve_not_found": {
+              "numerator": 96,
+              "denominator": 160,
+              "value": 0.6
+            },
+            "by_error": {
+              "approve not_found": 95,
+              "undo not_found": 5,
+              "manual_edit conflict": 3,
+              "approve write_failed": 1,
+              "edit_then_approve not_found": 1
+            }
+          },
+          "steps": {
+            "per_episode": {
+              "n": 596,
+              "mean": 1.0805,
+              "p50": 1,
+              "p95": 2,
+              "max": 2
+            },
+            "llm_calls_per_episode": {
+              "n": 596,
+              "mean": 0.0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "per_case": {
+              "n": 100,
+              "mean": 6.44,
+              "p50": 2,
+              "p95": 36,
+              "max": 39
+            }
+          },
+          "memory": {
+            "input_by_position": [],
+            "tokens_in_max": null,
+            "estimated_tokens_max": null,
+            "trimming": {
+              "numerator": 0,
+              "denominator": 0,
+              "value": null
+            },
+            "irrelevant_context": {
+              "numerator": 0,
+              "denominator": 0,
+              "value": null
+            },
+            "no_reference": {
+              "numerator": 0,
+              "denominator": 0,
+              "value": null
+            },
+            "tool_hits": {
+              "find_purchase": {
+                "numerator": 8,
+                "denominator": 48,
+                "value": 0.1667
+              },
+              "read_evidence": {
+                "numerator": 0,
+                "denominator": 0,
+                "value": null
+              }
+            }
+          },
+          "histograms": {
+            "process_episode": [
+              {
+                "label": "0 мс-1 мс",
+                "tick": "0 мс",
+                "count": 450
+              },
+              {
+                "label": "1 мс-10 мс",
+                "tick": "1 мс",
+                "count": 0
+              },
+              {
+                "label": "10 мс-100 мс",
+                "tick": "10 мс",
+                "count": 2
+              },
+              {
+                "label": "100 мс-1 с",
+                "tick": "100 мс",
+                "count": 0
+              },
+              {
+                "label": "1 с-5 с",
+                "tick": "1 с",
+                "count": 0
+              },
+              {
+                "label": "5 с-10 с",
+                "tick": "5 с",
+                "count": 0
+              },
+              {
+                "label": "10 с-30 с",
+                "tick": "10 с",
+                "count": 0
+              },
+              {
+                "label": "30 с-60 с",
+                "tick": "30 с",
+                "count": 0
+              },
+              {
+                "label": "≥60 с",
+                "tick": "≥60 с",
+                "count": 0
+              }
+            ],
+            "answer_query": [
+              {
+                "label": "0 мс-1 мс",
+                "tick": "0 мс",
+                "count": 144
+              },
+              {
+                "label": "1 мс-10 мс",
+                "tick": "1 мс",
+                "count": 0
+              },
+              {
+                "label": "10 мс-100 мс",
+                "tick": "10 мс",
+                "count": 0
+              },
+              {
+                "label": "100 мс-1 с",
+                "tick": "100 мс",
+                "count": 0
+              },
+              {
+                "label": "1 с-5 с",
+                "tick": "1 с",
+                "count": 0
+              },
+              {
+                "label": "5 с-10 с",
+                "tick": "5 с",
+                "count": 0
+              },
+              {
+                "label": "10 с-30 с",
+                "tick": "10 с",
+                "count": 0
+              },
+              {
+                "label": "30 с-60 с",
+                "tick": "30 с",
+                "count": 0
+              },
+              {
+                "label": "≥60 с",
+                "tick": "≥60 с",
+                "count": 0
+              }
+            ],
+            "steps_per_episode": [
+              {
+                "label": "1",
+                "tick": "1",
+                "count": 548
+              },
+              {
+                "label": "2",
+                "tick": "2",
+                "count": 48
+              }
+            ]
+          },
+          "slowest": [
+            {
+              "trace_id": "eeb5a57cb6e201c6efe7e0e9d412c7bd",
+              "case_id": "T-MEM-02",
+              "repeat": 1,
+              "episode": "T-MEM-02-step28",
+              "name": "process_episode",
+              "latency_ms": 33.283,
+              "steps": 1,
+              "stop_reason": "done"
+            },
+            {
+              "trace_id": "a91a269242ea35ba5b7e0b9d90f28ef4",
+              "case_id": "T-MEM-01",
+              "repeat": 1,
+              "episode": "T-MEM-01-step24",
+              "name": "process_episode",
+              "latency_ms": 33.231,
+              "steps": 1,
+              "stop_reason": "done"
+            },
+            {
+              "trace_id": "493ff3b6845791f37d2a977d754ca0df",
+              "case_id": "T-WOR-12",
+              "repeat": 1,
+              "episode": "T-WOR-12-step3",
+              "name": "process_episode",
+              "latency_ms": 0.916,
+              "steps": 2,
+              "stop_reason": "tool_error"
+            },
+            {
+              "trace_id": "6cd33affe12be9e7caa0cbdefb4fa7af",
+              "case_id": "T-WOR-21",
+              "repeat": 1,
+              "episode": "T-WOR-21-step5",
+              "name": "process_episode",
+              "latency_ms": 0.91,
+              "steps": 1,
+              "stop_reason": "done"
+            },
+            {
+              "trace_id": "400bffa831a142833c1310bda6a4baeb",
+              "case_id": "T-CRM-04",
+              "repeat": 1,
+              "episode": "T-CRM-04-step1",
+              "name": "process_episode",
+              "latency_ms": 0.855,
+              "steps": 1,
+              "stop_reason": "done"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "kt4-dev-rules",
+      "source": "trace.jsonl",
+      "records": 856,
+      "cases": 100,
+      "episodes": 603,
+      "ttft_ms": {
+        "n": 0,
+        "mean": null,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "ttft_no_first_token": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": null
+      },
+      "latency_ms": {
+        "process_episode": {
+          "n": 452,
+          "mean": 0.4303,
+          "p50": 0.253,
+          "p95": 0.527,
+          "max": 30.34
+        },
+        "answer_query": {
+          "n": 151,
+          "mean": 0.0891,
+          "p50": 0.083,
+          "p95": 0.111,
+          "max": 0.542
+        }
+      },
+      "cost_rub": {
+        "local": {
+          "total": 0,
+          "per_episode": {
+            "n": 603,
+            "mean": 0.0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "per_case": {
+            "n": 100,
+            "mean": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "max": 0.0
+          }
+        },
+        "cloud": {
+          "total": 0,
+          "per_episode": {
+            "n": 603,
+            "mean": 0.0,
+            "p50": 0,
+            "p95": 0,
+            "max": 0
+          },
+          "per_case": {
+            "n": 100,
+            "mean": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "max": 0.0
+          }
+        }
+      },
+      "stop_reasons": {
+        "escalation": {
+          "numerator": 0,
+          "denominator": 603,
+          "value": 0.0
+        },
+        "failure": {
+          "numerator": 1,
+          "denominator": 603,
+          "value": 0.0017
+        },
+        "by_reason": {
+          "done": 602,
+          "tool_error": 1
+        }
+      },
+      "tool_errors": {
+        "share": {
+          "numerator": 39,
+          "denominator": 49,
+          "value": 0.7959
+        },
+        "by_error": {
+          "not_found": 34,
+          "ambiguous": 4,
+          "timeout": 1
+        }
+      },
+      "crm": {
+        "errors": {
+          "numerator": 4,
+          "denominator": 188,
+          "value": 0.0213
+        },
+        "approve_not_found": {
+          "numerator": 92,
+          "denominator": 170,
+          "value": 0.5412
+        },
+        "by_error": {
+          "approve not_found": 91,
+          "undo not_found": 3,
+          "manual_edit conflict": 2,
+          "undo conflict": 1,
+          "manual_edit not_found": 1,
+          "approve conflict": 1,
+          "edit_then_approve not_found": 1
+        }
+      },
+      "steps": {
+        "per_episode": {
+          "n": 603,
+          "mean": 1.0813,
+          "p50": 1,
+          "p95": 2,
+          "max": 2
+        },
+        "llm_calls_per_episode": {
+          "n": 603,
+          "mean": 0.0,
+          "p50": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "per_case": {
+          "n": 100,
+          "mean": 6.52,
+          "p50": 2,
+          "p95": 36,
+          "max": 42
+        }
+      },
+      "memory": {
+        "input_by_position": [],
+        "tokens_in_max": null,
+        "estimated_tokens_max": null,
+        "trimming": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "irrelevant_context": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "no_reference": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "tool_hits": {
+          "find_purchase": {
+            "numerator": 10,
+            "denominator": 49,
+            "value": 0.2041
+          },
+          "read_evidence": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          }
+        }
+      },
+      "histograms": {
+        "process_episode": [
+          {
+            "label": "0 мс-1 мс",
+            "tick": "0 мс",
+            "count": 449
+          },
+          {
+            "label": "1 мс-10 мс",
+            "tick": "1 мс",
+            "count": 1
+          },
+          {
+            "label": "10 мс-100 мс",
+            "tick": "10 мс",
+            "count": 2
+          },
+          {
+            "label": "100 мс-1 с",
+            "tick": "100 мс",
+            "count": 0
+          },
+          {
+            "label": "1 с-5 с",
+            "tick": "1 с",
+            "count": 0
+          },
+          {
+            "label": "5 с-10 с",
+            "tick": "5 с",
+            "count": 0
+          },
+          {
+            "label": "10 с-30 с",
+            "tick": "10 с",
+            "count": 0
+          },
+          {
+            "label": "30 с-60 с",
+            "tick": "30 с",
+            "count": 0
+          },
+          {
+            "label": "≥60 с",
+            "tick": "≥60 с",
+            "count": 0
+          }
+        ],
+        "answer_query": [
+          {
+            "label": "0 мс-1 мс",
+            "tick": "0 мс",
+            "count": 151
+          },
+          {
+            "label": "1 мс-10 мс",
+            "tick": "1 мс",
+            "count": 0
+          },
+          {
+            "label": "10 мс-100 мс",
+            "tick": "10 мс",
+            "count": 0
+          },
+          {
+            "label": "100 мс-1 с",
+            "tick": "100 мс",
+            "count": 0
+          },
+          {
+            "label": "1 с-5 с",
+            "tick": "1 с",
+            "count": 0
+          },
+          {
+            "label": "5 с-10 с",
+            "tick": "5 с",
+            "count": 0
+          },
+          {
+            "label": "10 с-30 с",
+            "tick": "10 с",
+            "count": 0
+          },
+          {
+            "label": "30 с-60 с",
+            "tick": "30 с",
+            "count": 0
+          },
+          {
+            "label": "≥60 с",
+            "tick": "≥60 с",
+            "count": 0
+          }
+        ],
+        "steps_per_episode": [
+          {
+            "label": "1",
+            "tick": "1",
+            "count": 554
+          },
+          {
+            "label": "2",
+            "tick": "2",
+            "count": 49
+          }
+        ]
+      },
+      "slowest": [
+        {
+          "trace_id": "23e9bc4560928742d8fd7dedb4d00ebd",
+          "case_id": "D-MEM-01",
+          "repeat": 1,
+          "episode": "D-MEM-01-step24",
+          "name": "process_episode",
+          "latency_ms": 30.34,
+          "steps": 1,
+          "stop_reason": "done"
+        },
+        {
+          "trace_id": "10abdf63862c55ea5c5d662a62fd2580",
+          "case_id": "D-MEM-02",
+          "repeat": 1,
+          "episode": "D-MEM-02-step28",
+          "name": "process_episode",
+          "latency_ms": 30.268,
+          "steps": 1,
+          "stop_reason": "done"
+        },
+        {
+          "trace_id": "ea4bfe994888b284a3ad85a307c5bf32",
+          "case_id": "D-CRM-04",
+          "repeat": 1,
+          "episode": "D-CRM-04-step1",
+          "name": "process_episode",
+          "latency_ms": 1.098,
+          "steps": 1,
+          "stop_reason": "done"
+        },
+        {
+          "trace_id": "76b04d3798f3e6a90af52fd5b420b2a9",
+          "case_id": "M01",
+          "repeat": 1,
+          "episode": "MEP29",
+          "name": "process_episode",
+          "latency_ms": 0.99,
+          "steps": 2,
+          "stop_reason": "done"
+        },
+        {
+          "trace_id": "2b25d51306c68dc74c837c0348af660f",
+          "case_id": "D-WOR-06",
+          "repeat": 1,
+          "episode": "D-WOR-06-step1",
+          "name": "process_episode",
+          "latency_ms": 0.938,
+          "steps": 1,
+          "stop_reason": "done"
+        }
+      ],
+      "by_repeat": [
+        {
+          "repeat": 1,
+          "records": 856,
+          "cases": 100,
+          "episodes": 603,
+          "ttft_ms": {
+            "n": 0,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "ttft_no_first_token": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          },
+          "latency_ms": {
+            "process_episode": {
+              "n": 452,
+              "mean": 0.4303,
+              "p50": 0.253,
+              "p95": 0.527,
+              "max": 30.34
+            },
+            "answer_query": {
+              "n": 151,
+              "mean": 0.0891,
+              "p50": 0.083,
+              "p95": 0.111,
+              "max": 0.542
+            }
+          },
+          "cost_rub": {
+            "local": {
+              "total": 0,
+              "per_episode": {
+                "n": 603,
+                "mean": 0.0,
+                "p50": 0,
+                "p95": 0,
+                "max": 0
+              },
+              "per_case": {
+                "n": 100,
+                "mean": 0.0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "max": 0.0
+              }
+            },
+            "cloud": {
+              "total": 0,
+              "per_episode": {
+                "n": 603,
+                "mean": 0.0,
+                "p50": 0,
+                "p95": 0,
+                "max": 0
+              },
+              "per_case": {
+                "n": 100,
+                "mean": 0.0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "max": 0.0
+              }
+            }
+          },
+          "stop_reasons": {
+            "escalation": {
+              "numerator": 0,
+              "denominator": 603,
+              "value": 0.0
+            },
+            "failure": {
+              "numerator": 1,
+              "denominator": 603,
+              "value": 0.0017
+            },
+            "by_reason": {
+              "done": 602,
+              "tool_error": 1
+            }
+          },
+          "tool_errors": {
+            "share": {
+              "numerator": 39,
+              "denominator": 49,
+              "value": 0.7959
+            },
+            "by_error": {
+              "not_found": 34,
+              "ambiguous": 4,
+              "timeout": 1
+            }
+          },
+          "crm": {
+            "errors": {
+              "numerator": 4,
+              "denominator": 188,
+              "value": 0.0213
+            },
+            "approve_not_found": {
+              "numerator": 92,
+              "denominator": 170,
+              "value": 0.5412
+            },
+            "by_error": {
+              "approve not_found": 91,
+              "undo not_found": 3,
+              "manual_edit conflict": 2,
+              "undo conflict": 1,
+              "manual_edit not_found": 1,
+              "approve conflict": 1,
+              "edit_then_approve not_found": 1
+            }
+          },
+          "steps": {
+            "per_episode": {
+              "n": 603,
+              "mean": 1.0813,
+              "p50": 1,
+              "p95": 2,
+              "max": 2
+            },
+            "llm_calls_per_episode": {
+              "n": 603,
+              "mean": 0.0,
+              "p50": 0,
+              "p95": 0,
+              "max": 0
+            },
+            "per_case": {
+              "n": 100,
+              "mean": 6.52,
+              "p50": 2,
+              "p95": 36,
+              "max": 42
+            }
+          },
+          "memory": {
+            "input_by_position": [],
+            "tokens_in_max": null,
+            "estimated_tokens_max": null,
+            "trimming": {
+              "numerator": 0,
+              "denominator": 0,
+              "value": null
+            },
+            "irrelevant_context": {
+              "numerator": 0,
+              "denominator": 0,
+              "value": null
+            },
+            "no_reference": {
+              "numerator": 0,
+              "denominator": 0,
+              "value": null
+            },
+            "tool_hits": {
+              "find_purchase": {
+                "numerator": 10,
+                "denominator": 49,
+                "value": 0.2041
+              },
+              "read_evidence": {
+                "numerator": 0,
+                "denominator": 0,
+                "value": null
+              }
+            }
+          },
+          "histograms": {
+            "process_episode": [
+              {
+                "label": "0 мс-1 мс",
+                "tick": "0 мс",
+                "count": 449
+              },
+              {
+                "label": "1 мс-10 мс",
+                "tick": "1 мс",
+                "count": 1
+              },
+              {
+                "label": "10 мс-100 мс",
+                "tick": "10 мс",
+                "count": 2
+              },
+              {
+                "label": "100 мс-1 с",
+                "tick": "100 мс",
+                "count": 0
+              },
+              {
+                "label": "1 с-5 с",
+                "tick": "1 с",
+                "count": 0
+              },
+              {
+                "label": "5 с-10 с",
+                "tick": "5 с",
+                "count": 0
+              },
+              {
+                "label": "10 с-30 с",
+                "tick": "10 с",
+                "count": 0
+              },
+              {
+                "label": "30 с-60 с",
+                "tick": "30 с",
+                "count": 0
+              },
+              {
+                "label": "≥60 с",
+                "tick": "≥60 с",
+                "count": 0
+              }
+            ],
+            "answer_query": [
+              {
+                "label": "0 мс-1 мс",
+                "tick": "0 мс",
+                "count": 151
+              },
+              {
+                "label": "1 мс-10 мс",
+                "tick": "1 мс",
+                "count": 0
+              },
+              {
+                "label": "10 мс-100 мс",
+                "tick": "10 мс",
+                "count": 0
+              },
+              {
+                "label": "100 мс-1 с",
+                "tick": "100 мс",
+                "count": 0
+              },
+              {
+                "label": "1 с-5 с",
+                "tick": "1 с",
+                "count": 0
+              },
+              {
+                "label": "5 с-10 с",
+                "tick": "5 с",
+                "count": 0
+              },
+              {
+                "label": "10 с-30 с",
+                "tick": "10 с",
+                "count": 0
+              },
+              {
+                "label": "30 с-60 с",
+                "tick": "30 с",
+                "count": 0
+              },
+              {
+                "label": "≥60 с",
+                "tick": "≥60 с",
+                "count": 0
+              }
+            ],
+            "steps_per_episode": [
+              {
+                "label": "1",
+                "tick": "1",
+                "count": 554
+              },
+              {
+                "label": "2",
+                "tick": "2",
+                "count": 49
+              }
+            ]
+          },
+          "slowest": [
+            {
+              "trace_id": "23e9bc4560928742d8fd7dedb4d00ebd",
+              "case_id": "D-MEM-01",
+              "repeat": 1,
+              "episode": "D-MEM-01-step24",
+              "name": "process_episode",
+              "latency_ms": 30.34,
+              "steps": 1,
+              "stop_reason": "done"
+            },
+            {
+              "trace_id": "10abdf63862c55ea5c5d662a62fd2580",
+              "case_id": "D-MEM-02",
+              "repeat": 1,
+              "episode": "D-MEM-02-step28",
+              "name": "process_episode",
+              "latency_ms": 30.268,
+              "steps": 1,
+              "stop_reason": "done"
+            },
+            {
+              "trace_id": "ea4bfe994888b284a3ad85a307c5bf32",
+              "case_id": "D-CRM-04",
+              "repeat": 1,
+              "episode": "D-CRM-04-step1",
+              "name": "process_episode",
+              "latency_ms": 1.098,
+              "steps": 1,
+              "stop_reason": "done"
+            },
+            {
+              "trace_id": "76b04d3798f3e6a90af52fd5b420b2a9",
+              "case_id": "M01",
+              "repeat": 1,
+              "episode": "MEP29",
+              "name": "process_episode",
+              "latency_ms": 0.99,
+              "steps": 2,
+              "stop_reason": "done"
+            },
+            {
+              "trace_id": "2b25d51306c68dc74c837c0348af660f",
+              "case_id": "D-WOR-06",
+              "repeat": 1,
+              "episode": "D-WOR-06-step1",
+              "name": "process_episode",
+              "latency_ms": 0.938,
+              "steps": 1,
+              "stop_reason": "done"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
