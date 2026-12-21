@@ -1,0 +1,66 @@
+{
+  "wall_time_s": 3317.918,
+  "cases": 100,
+  "episodes": 452,
+  "events": 477,
+  "episode_latency_ms": {
+    "p50": 4811.243,
+    "p95": 23830.876
+  },
+  "case_latency_ms": {
+    "p50": 10701.458,
+    "p95": 163519.977
+  },
+  "llm_calls": 501,
+  "tool_calls": 0,
+  "tool_errors": {},
+  "crm_writes": 108,
+  "tokens_in": 679511,
+  "tokens_out": 83271,
+  "prompt_tokens_per_call": {
+    "p50": 1379,
+    "p95": 1717,
+    "max": 1821
+  },
+  "stop_reasons": {
+    "done": 573,
+    "clarify": 20,
+    "invalid_output": 1,
+    "budget_exhausted": 2
+  },
+  "invalid_proposals": {},
+  "unsupported_fault_injections": {
+    "T-WOR-12": [
+      {
+        "at": "T-WOR-12-step3",
+        "operation": "find_purchase",
+        "fault": "timeout",
+        "once": true
+      }
+    ],
+    "T-WOR-13": [
+      {
+        "at": "T-WOR-13-step3",
+        "operation": "read_evidence",
+        "fault": "step_budget_exhausted",
+        "once": true
+      }
+    ],
+    "T-MEM-08": [
+      {
+        "at": "T-MEM-08-step3",
+        "operation": "read_evidence",
+        "fault": "step_budget_exhausted",
+        "once": true
+      }
+    ]
+  },
+  "peak_rss_mb": 204.4,
+  "cost": {
+    "api_usd": 0.0,
+    "local_cpu_s": 38.661,
+    "llm_tokens": 762782,
+    "cpu_ms_per_event": 81.051,
+    "llm_tokens_per_event": 1599.1
+  }
+}

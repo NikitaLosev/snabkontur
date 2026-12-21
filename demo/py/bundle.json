@@ -1,0 +1,29 @@
+{
+ "sha256": "20e06b12281bab1008ffebd2c45969d4e99bad08cb597d90a37d016e4f0aecc9",
+ "bytes": 103875,
+ "files": [
+  "eval/score.py",
+  "snab/__init__.py",
+  "snab/contracts.py",
+  "snab/crm.py",
+  "snab/demo_browser.py",
+  "snab/demo_job.py",
+  "snab/demo_view.py",
+  "snab/logs.py",
+  "snab/merge.py",
+  "snab/prompts/answer.md",
+  "snab/prompts/extract.md",
+  "snab/prompts/final.md",
+  "snab/prompts/hybrid.md",
+  "snab/prompts/retry.md",
+  "snab/prompts/tools.md",
+  "snab/run.py",
+  "snab/systems/__init__.py",
+  "snab/systems/llm.py",
+  "snab/systems/rules.py",
+  "snab/tokens.py",
+  "snab/tools.py",
+  "snab/trace.py",
+  "snab/wasm.py"
+ ]
+}
